@@ -66,30 +66,26 @@ Handles **Authentication**, **Role-Based Access Control (RBAC)**, and **Audit Lo
 git config --global --list
 ```
 
-## **2. Remove Old Git Credentials**
-
-```bash
-git config --global --unset user.name
-git config --global --unset user.email
-```
-
-If cached passwords exist (Windows Credential Manager):
-
-```bash
-git credential-manager reject
-```
-
-## **3. Set New Git Credentials (Focus from here if you are using existing Github Profile)** 
+## **2. Set Git Credentials** 
 
 ```bash
 git config --global user.name "Your Name"
 git config --global user.email "your.email@company.com"
 ```
 
-## **4. Verify After Setting**
+## **3. Verify After Setting**
 
 ```bash
 git config --global --list
 ```
 
 Do this, as you don't want to mix in between personal email and company email work!
+
+
+# ✅ **4. Clone the Repository & Authenticate using Credential helper**
+
+```bash
+git clone https://github.com/J-Jaganathan/LoanCore360.git
+```
+You will be directed to sign in, after it's done, it's set. We will soon start working on Project.
+
