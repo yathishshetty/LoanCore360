@@ -14,7 +14,24 @@ public class UserController {
 
     @GetMapping("/branchofficer/dashboard")
     public String managerAccess(){
-        return "Branchofficer Access Granted";
+        return "Branch Officer Access Granted";
+    }
+
+    @GetMapping("/approver/dashboard")
+    public String approverAccess(){
+        return "Approver Access Granted";
+    }
+    @GetMapping("/operations/dashboard")
+    public String operationsAccess(){
+        return "Operations Officer Access Granted";
+    }
+    @GetMapping("/collections/dashboard")
+    public String collectionsAccess(){
+        return "Collections Officer Access Granted";
+    }
+    @GetMapping("/customer/dashboard")
+    public String customerAccess(){
+        return "Customer Access Granted";
     }
 
 }

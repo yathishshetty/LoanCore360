@@ -35,6 +35,10 @@ public class SecurityConfig {
                         .requestMatchers("/auth/**").permitAll()
                         .requestMatchers("/users/admin/**").hasRole("ADMIN")
                         .requestMatchers("/users/branchofficer/**").hasRole("BRANCH_OFFICER")
+                        .requestMatchers("/users/approver/**").hasRole("APPROVER")
+                        .requestMatchers("/users/operations/**").hasRole("OPERATIONS")
+                        .requestMatchers("/users/collections/**").hasRole("COLLECTIONS")
+                        .requestMatchers("/users/customer/**").hasRole("CUSTOMER")
                         .anyRequest().authenticated()
                 )
                 // This is the magic line that fixes the 403:
