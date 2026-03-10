@@ -12,9 +12,9 @@ public class UserController {
         return "Admin Access Granted";
     }
 
-    @GetMapping("/manager/dashboard")
+    @GetMapping("/branchofficer/dashboard")
     public String managerAccess(){
-        return "Manager Access Granted";
+        return "Branchofficer Access Granted";
     }
 
 }
