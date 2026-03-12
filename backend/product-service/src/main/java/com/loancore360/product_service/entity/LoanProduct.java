@@ -4,6 +4,7 @@ package com.loancore360.product_service.entity;
 import com.loancore360.product_service.enums.Category;
 import com.loancore360.product_service.enums.InterestMethod;
 
+import com.loancore360.product_service.enums.ProductStatus;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -41,6 +42,7 @@ public class LoanProduct {
     @Enumerated(EnumType.STRING)
     private InterestMethod interestMethod;
 
-    private String status;
+    @Enumerated(EnumType.STRING)
+    private ProductStatus status;
 
 }

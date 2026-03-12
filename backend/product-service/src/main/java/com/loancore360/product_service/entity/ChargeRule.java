@@ -10,9 +10,6 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 
-
-
-
 @Entity
 @Table(name="ChargeRule")
 @Data
