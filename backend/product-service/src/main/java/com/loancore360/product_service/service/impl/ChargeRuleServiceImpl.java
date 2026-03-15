@@ -112,7 +112,7 @@ public class ChargeRuleServiceImpl implements ChargeRuleService {
     private ChargeRule fetchChargeOrThrow(Long productId, Long chargeId) {
         ChargeRule charge = chargeRepository.findById(chargeId)
                 .orElseThrow(() -> ResourceNotFoundException.of("ChargeRule", chargeId));
-        if (!charge.getLoanProduct().getProductID().equals(productId))
+        if (!charge.getLoanProduct().getProductId().equals(productId))
             throw new BusinessValidationException(
                     "ChargeRule " + chargeId + " does not belong to product " + productId);
         return charge;
@@ -128,7 +128,7 @@ public class ChargeRuleServiceImpl implements ChargeRuleService {
     private ChargeRuleResponse toResponse(ChargeRule c) {
         return ChargeRuleResponse.builder()
                 .chargeId(c.getChargeId())
-                .productId(c.getLoanProduct().getProductID())
+                .productId(c.getLoanProduct().getProductId())
                 .chargeType(c.getChargeType())
                 .amount(c.getAmount())
                 .mode(c.getMode())

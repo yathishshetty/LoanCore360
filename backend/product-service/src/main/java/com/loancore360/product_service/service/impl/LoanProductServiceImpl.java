@@ -1,6 +1,5 @@
 package com.loancore360.product_service.service.impl;
 
-
 import com.loancore360.product_service.dto.request.LoanProductRequest;
 import com.loancore360.product_service.dto.response.ChargeRuleResponse;
 import com.loancore360.product_service.dto.response.InterestRuleResponse;
@@ -11,51 +10,50 @@ import com.loancore360.product_service.exception.BusinessValidationException;
 import com.loancore360.product_service.exception.ResourceNotFoundException;
 import com.loancore360.product_service.repository.LoanProductRepository;
 import com.loancore360.product_service.service.LoanProductService;
-import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
-import org.springframework.stereotype.Service;
-
 import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
-
 @Service
 @RequiredArgsConstructor
 @Slf4j
 @Transactional(readOnly = true)
-public class LoanProductServiceImpl implements LoanProductService  {
+public class LoanProductServiceImpl implements LoanProductService {
 
     private final LoanProductRepository productRepository;
 
     @Override
     @Transactional
-    public LoanProductResponse createProduct(LoanProductRequest request){
+    public LoanProductResponse createProduct(LoanProductRequest request) {
         validateAmountAndTenure(request);
-        ensureNameUnique(request.getName().trim(),null);
+        ensureNameUnique(request.getName().trim(), null);
 
-        LoanProduct product=LoanProduct.builder()
+        LoanProduct product = LoanProduct.builder()
                 .name(request.getName().trim())
                 .category(request.getProductCategory())
                 .minAmount(request.getMinAmount())
                 .maxAmount(request.getMaxAmount())
                 .minTenure(request.getMinTenure())
+                .maxTenure(request.getMaxTenure())   // FIX: was missing from builder
                 .interestMethod(request.getInterestMethod())
                 .status(ProductStatus.ACTIVE)
                 .build();
 
-        LoanProduct saved= productRepository.save(product);
-        log.info("Created LoanProduct [id={}] name{}", saved.getProductID(),saved.getName() );
+        LoanProduct saved = productRepository.save(product);
+        log.info("Created LoanProduct [id={}] name={}", saved.getProductId(), saved.getName());
         return toResponse(saved, false);
     }
 
     @Override
-    public LoanProductResponse getProductById(Long productId){
-        return toResponse(fetchOrThrow(productId),false);
+    public LoanProductResponse getProductById(Long productId) {
+        return toResponse(fetchOrThrow(productId), false);
     }
 
     @Override
@@ -74,7 +72,6 @@ public class LoanProductServiceImpl implements LoanProductService  {
                 .map(p -> toResponse(p, false)).toList();
     }
 
-
     @Override
     public List<LoanProductResponse> getByStatus(ProductStatus status) {
         return productRepository.findByStatus(status).stream()
@@ -83,12 +80,10 @@ public class LoanProductServiceImpl implements LoanProductService  {
 
     @Override
     public List<LoanProductResponse> findEligibleProducts(BigDecimal amount, Integer tenureMonths) {
-        return productRepository.findEligibleProducts(amount,tenureMonths).stream()
-                .map(p-> toResponse(p,false)).toList();
+        return productRepository.findEligibleProducts(amount, tenureMonths).stream()
+                .map(p -> toResponse(p, false)).toList();
     }
 
-
-    //-------------------------------------------------UPDATE
     @Override
     @Transactional
     public LoanProductResponse update(Long productId, LoanProductRequest request) {
@@ -108,7 +103,6 @@ public class LoanProductServiceImpl implements LoanProductService  {
         return toResponse(productRepository.save(product), false);
     }
 
-
     @Override
     @Transactional
     public LoanProductResponse changeStatus(Long productId, ProductStatus newStatus) {
@@ -118,14 +112,13 @@ public class LoanProductServiceImpl implements LoanProductService  {
         return toResponse(productRepository.save(product), false);
     }
 
-    // ------------------------------------------------------------------ DELETE
     @Override
     @Transactional
     public void delete(Long productId) {
         LoanProduct product = fetchOrThrow(productId);
-        if (ProductStatus.ACTIVE==product.getStatus()) {
+        if (ProductStatus.ACTIVE == product.getStatus()) {
             throw new BusinessValidationException(
-                    "Cannot delete an Active product. Change its status to Inactive or Discontinued first.");
+                    "Cannot delete an ACTIVE product. Change its status to INACTIVE or RETIRED first.");
         }
         productRepository.delete(product);
         log.warn("Deleted LoanProduct [id={}]", productId);
@@ -133,75 +126,64 @@ public class LoanProductServiceImpl implements LoanProductService  {
 
     // ------------------------------------------------------------------ HELPERS
 
-
     private LoanProduct fetchOrThrow(Long productId) {
         return productRepository.findById(productId)
                 .orElseThrow(() -> ResourceNotFoundException.of("LoanProduct", productId));
     }
 
-    private void validateAmountAndTenure(LoanProductRequest request) throws BusinessValidationException {
-        if(request.getMaxAmount().compareTo(request.getMinAmount())<0){
+    private void validateAmountAndTenure(LoanProductRequest request) {
+        if (request.getMaxAmount().compareTo(request.getMinAmount()) < 0)
             throw new BusinessValidationException("maxAmount must be >= minAmount");
-        }
-        if(request.getMaxTenure().compareTo(request.getMinTenure())<0){
+        if (request.getMaxTenure().compareTo(request.getMinTenure()) < 0)
             throw new BusinessValidationException("maxTenure must be >= minTenure");
-        }
     }
 
-    private void ensureNameUnique(String name,  Long excludeId) {
-        if(!productRepository.existsByNameIgnoreCase(name)) return;
-
-        if(excludeId !=null){
+    private void ensureNameUnique(String name, Long excludeId) {
+        if (!productRepository.existsByNameIgnoreCase(name)) return;
+        if (excludeId != null) {
             productRepository.findById(excludeId).ifPresent(existing -> {
-                if(!existing.getName().equalsIgnoreCase(name)) {
-                    throw new BusinessValidationException(
-                            "A loan product named '" + name + "' already exists.");
-                }
+                if (!existing.getName().equalsIgnoreCase(name))
+                    throw new BusinessValidationException("A loan product named '" + name + "' already exists.");
             });
-        }else {
-            throw  new BusinessValidationException("A loan product named '" + name + "' already exists.");
+        } else {
+            throw new BusinessValidationException("A loan product named '" + name + "' already exists.");
         }
     }
-
 
     LoanProductResponse toResponse(LoanProduct p, boolean includeRules) {
-        LoanProductResponse.LoanProductResponseBuilder b=LoanProductResponse.builder()
-                 .productId(p.getProductID())
-                 .name(p.getName())
-                 .category(p.getCategory())
-                 .minAmount(p.getMinAmount())
-                 .maxAmount(p.getMaxAmount())
-                 .minTenure(p.getMinTenure())
-                 .maxTenure(p.getMaxTenure())
-                 .interestMethod(p.getInterestMethod())
-                 .status(p.getStatus());
+        LoanProductResponse.LoanProductResponseBuilder b = LoanProductResponse.builder()
+                .productId(p.getProductId())      // FIX: was getProductID()
+                .name(p.getName())
+                .category(p.getCategory())
+                .minAmount(p.getMinAmount())
+                .maxAmount(p.getMaxAmount())
+                .minTenure(p.getMinTenure())
+                .maxTenure(p.getMaxTenure())
+                .interestMethod(p.getInterestMethod())
+                .status(p.getStatus());
 
-        if(includeRules){
-            b.interestRules(p.getInterestRules().stream().map(r->
-                            InterestRuleResponse.builder()
-                                    .ruleId(r.getRuleId())
-                                    .productId(p.getProductID())
-                                    .rate(r.getRate())
-                                    .effectiveFrom(r.getEffectiveFrom())
-                                    .effectiveTo(r.getEffectiveTo())
-                                    .currentlyActive(r.getEffectiveTo()==null
-                                                || !r.getEffectiveTo().isBefore((LocalDate.now())))
-                                    .build()).toList());
-            b.chargeRules(p.getChargeRules().stream().map(c->
+        if (includeRules) {
+            b.interestRules(p.getInterestRules().stream().map(r ->
+                    InterestRuleResponse.builder()
+                            .ruleId(r.getRuleId())
+                            .productId(p.getProductId())
+                            .rate(r.getRate())
+                            .effectiveFrom(r.getEffectiveFrom())
+                            .effectiveTo(r.getEffectiveTo())
+                            .currentlyActive(r.getEffectiveTo() == null
+                                    || !r.getEffectiveTo().isBefore(LocalDate.now()))
+                            .build()).toList());
+
+            b.chargeRules(p.getChargeRules().stream().map(c ->
                     ChargeRuleResponse.builder()
                             .chargeId(c.getChargeId())
-                            .productId(p.getProductID())
+                            .productId(p.getProductId())
                             .chargeType(c.getChargeType())
                             .amount(c.getAmount())
                             .mode(c.getMode())
-                            .modeLabel(c.getMode()!=null ? c.getMode().getDbValue() : null)
+                            .modeLabel(c.getMode() != null ? c.getMode().getDbValue() : null)
                             .build()).toList());
-
         }
         return b.build();
-
     }
-
-
-
 }

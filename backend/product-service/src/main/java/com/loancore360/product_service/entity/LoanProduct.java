@@ -3,7 +3,6 @@ package com.loancore360.product_service.entity;
 
 import com.loancore360.product_service.enums.Category;
 import com.loancore360.product_service.enums.InterestMethod;
-
 import com.loancore360.product_service.enums.ProductStatus;
 import jakarta.persistence.*;
 import lombok.*;
@@ -25,7 +24,7 @@ public class LoanProduct {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "ProductID")
-    private Long productID;
+    private Long productId;
 
     @Column(name = "Name", nullable = false, length = 150)
     private String name;

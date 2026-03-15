@@ -95,7 +95,7 @@ public class InterestRuleServiceImpl implements InterestRuleService {
     private InterestRule fetchRuleOrThrow(Long productId, Long ruleId) {
         InterestRule rule = ruleRepository.findById(ruleId)
                 .orElseThrow(() -> ResourceNotFoundException.of("InterestRule", ruleId));
-        if (!rule.getLoanProduct().getProductID().equals(productId))
+        if (!rule.getLoanProduct().getProductId().equals(productId))
             throw new BusinessValidationException(
                     "InterestRule " + ruleId + " does not belong to product " + productId);
         return rule;
@@ -109,7 +109,7 @@ public class InterestRuleServiceImpl implements InterestRuleService {
     private InterestRuleResponse toResponse(InterestRule r) {
         return InterestRuleResponse.builder()
                 .ruleId(r.getRuleId())
-                .productId(r.getLoanProduct().getProductID())
+                .productId(r.getLoanProduct().getProductId())
                 .rate(r.getRate())
                 .effectiveFrom(r.getEffectiveFrom())
                 .effectiveTo(r.getEffectiveTo())
