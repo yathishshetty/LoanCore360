@@ -2,6 +2,7 @@ package com.loancore360.product_service.dto.response;
 
 import com.loancore360.product_service.enums.InterestMethod;
 import com.loancore360.product_service.enums.Category;
+import com.loancore360.product_service.enums.ProductStatus;
 import lombok.Builder;
 import lombok.Getter;
 
@@ -19,7 +20,7 @@ public class LoanProductResponse {
     private Integer         minTenure;
     private Integer         maxTenure;
     private InterestMethod  interestMethod;
-    private String          status;          // VARCHAR in DB, not ENUM
+    private ProductStatus status;
 
     // Only populated by GET /{id}/full
     private List<InterestRuleResponse> interestRules;

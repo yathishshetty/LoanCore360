@@ -38,5 +38,5 @@ public class LoanProductRequest {
     @NotNull(message = "Interest method is required")
     private InterestMethod interestMethod;
 
-    private String status;
+
 }
