@@ -55,8 +55,6 @@ public class LoanProduct {
     private ProductStatus status=ProductStatus.ACTIVE;
 
 
-
-
     /* ---- Relationships ---- */
 
     @OneToMany(mappedBy = "loanProduct", cascade = CascadeType.ALL,
