@@ -13,11 +13,12 @@ target/
 .springBeans
 .sts4-cache
 
-### IntelliJ IDEA ###
+# IntelliJ
 .idea
-*.iws
 *.iml
+*.iws
 *.ipr
+
 
 ### NetBeans ###
 /nbproject/private/
