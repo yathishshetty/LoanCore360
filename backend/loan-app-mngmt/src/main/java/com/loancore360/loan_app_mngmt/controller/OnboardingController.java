@@ -21,7 +21,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class OnboardingController {
 
     private final OnboardingService onboardingService;
-    private final ObjectMapper objectMapper; // injected
+    private final ObjectMapper objectMapper;
 
     @GetMapping("/application/{id}")
     public ResponseEntity<LoanApplication> getApplication(@PathVariable Long id) {
@@ -38,18 +38,9 @@ public class OnboardingController {
                 loanDocument != null ? loanDocument.getOriginalFilename() : "null",
                 loanDocument != null ? loanDocument.getSize() : -1
         );
-
-        // Parse JSON explicitly (more reliable across clients)
         LoanApplicationRequest request = objectMapper.readValue(loanDataJson, LoanApplicationRequest.class);
-
-        // Validate request with JSR-380 after mapping (optional, if you want manual validation)
-        // Set<ConstraintViolation<LoanApplicationRequest>> violations = validator.validate(request);
-        // if (!violations.isEmpty()) { ... }
-
         return ResponseEntity.ok(onboardingService.processOnboarding(request, loanDocument));
     }
-
-    // ---- Debug endpoint to verify received parts quickly ----
     @PostMapping(value = "/debug", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<String> debug(
             @RequestPart(value = "loanData", required = false) String loanData,
