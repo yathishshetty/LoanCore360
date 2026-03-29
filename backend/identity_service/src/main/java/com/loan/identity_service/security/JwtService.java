@@ -2,6 +2,7 @@ package com.loan.identity_service.security;
 
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.*;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
@@ -12,19 +13,19 @@ import java.util.Date;
 
 @Service
 public class JwtService {
-
-    private final String SECRET = "loancore_secret_key_must_be_at_least_32_characters_long";
+    @Value("${jwt.secret}")
+    private String SECRET;
 
     private Key getSigningKey() {
         return Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
     }
 
-    public String generateToken(String username) {
-
+    public String generateToken(String username, String role) {
         return Jwts.builder()
                 .subject(username)
+                .claim("role", role)          // ← role stored in token claims
                 .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + 86400000))
+                .expiration(new Date(System.currentTimeMillis() + 86400000)) // 24 hours
                 .signWith(getSigningKey())
                 .compact();
     }
@@ -57,5 +58,12 @@ public class JwtService {
                 .parseSignedClaims(token)
                 .getPayload()
                 .getExpiration();
+    }
+    private Claims parseClaims(String token) {
+        return Jwts.parser()
+                .verifyWith((SecretKey) getSigningKey())
+                .build()
+                .parseSignedClaims(token)
+                .getPayload();
     }
 }

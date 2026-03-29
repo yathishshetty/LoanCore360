@@ -46,7 +46,10 @@ public class AuthController {
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
         if (passwordEncoder.matches(loginRequest.getPassword(), user.getPassword())) {
-            String token = jwtService.generateToken(user.getUsername());
+            String token = jwtService.generateToken(
+                    user.getUsername(),
+                    user.getRole().name()   // e.g. "ADMIN", "APPROVER", "OPERATIONS"
+            );
             auditLogService.logAction(user.getUserId(), "LOGIN",request);
 
             return new AuthResponse(token, user.getUsername(), user.getRole().name());

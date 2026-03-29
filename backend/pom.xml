@@ -17,6 +17,17 @@
     <version>1.0.0</version>
     <name>LoanCore360 Backend</name>
     <description>Unified POM for all LoanCore360 microservices</description>
+    <packaging>pom</packaging>
+
+    <!-- ⚠️ THIS IS THE KEY BLOCK — without this IntelliJ cannot see any service -->
+    <modules>
+        <module>identity_service</module>
+        <module>appraisal-service</module>
+        <module>delinquency-collection-npa-service</module>
+        <module>loan-account-and-disburse-service</module>
+        <module>loan-app-mngmt-service/loan-app-mngmt</module>
+        <module>product-service</module>
+    </modules>
 
     <properties>
         <java.version>21</java.version>
