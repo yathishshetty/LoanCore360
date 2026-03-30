@@ -1,7 +1,10 @@
 package Delinquency_Collections_NPAModule.service;
 
+import Delinquency_Collections_NPAModule.dto.DelinquencyResponseDTO;
+import Delinquency_Collections_NPAModule.dto.CollectionActionRequest;
 import Delinquency_Collections_NPAModule.entity.CollectionAction;
 import Delinquency_Collections_NPAModule.entity.DelinquencyRecord;
+import Delinquency_Collections_NPAModule.exception.ResourceNotFoundException;
 import Delinquency_Collections_NPAModule.repository.CollectionActionRepository;
 import Delinquency_Collections_NPAModule.repository.DelinquencyRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,32 +20,65 @@ public class CollectionsService {
     private DelinquencyRepository delinquencyRepository;
 
     @Autowired
-    private CollectionActionRepository actionRepository;
+    private CollectionActionRepository collectionActionRepository;
 
-    public DelinquencyRecord updateBucketMovement(Long loanId, Integer dpd) {
-        DelinquencyRecord record = delinquencyRepository.findByLoanAccountId(loanId)
-                .orElse(new DelinquencyRecord(null, loanId, dpd, "", "Active"));
+    public DelinquencyResponseDTO updateBucketMovement(Long loanId, Integer dpd) {
+        DelinquencyRecord entity = delinquencyRepository.findByLoanAccountId(loanId)
+                .orElse(new DelinquencyRecord());
 
-        record.setDaysPastDue(dpd);
+        entity.setLoanAccountId(loanId);
+        entity.setDaysPastDue(dpd);
 
-        // Logical Template for Bucket Categorization
-        if (dpd <= 30) record.setBucket("0-30");
-        else if (dpd <= 60) record.setBucket("31-60");
-        else if (dpd <= 90) record.setBucket("61-90");
-        else {
-            record.setBucket("90+");
-            record.setStatus("NPA"); // Management logic: Mark as Non-Performing Asset
+        // Standard Banking Bucket Logic
+        if (dpd <= 30) {
+            entity.setBucket("0-30");
+            entity.setStatus("Active");
+        } else if (dpd <= 60) {
+            entity.setBucket("31-60");
+            entity.setStatus("Active");
+        } else if (dpd <= 90) {
+            entity.setBucket("61-90");
+            entity.setStatus("Active");
+        } else {
+            entity.setBucket("90+");
+            entity.setStatus("NPA");
         }
 
-        return delinquencyRepository.save(record);
+        DelinquencyRecord savedEntity = delinquencyRepository.save(entity);
+
+        return DelinquencyResponseDTO.builder()
+                .loanId(savedEntity.getLoanAccountId())
+                .dpd(savedEntity.getDaysPastDue())
+                .currentBucket(savedEntity.getBucket())
+                .accountStatus(savedEntity.getStatus())
+                .message("Bucket status updated successfully")
+                .build();
     }
 
-    public CollectionAction logAction(CollectionAction action) {
+    public String saveAction(CollectionActionRequest request) {
+        CollectionAction action = new CollectionAction();
+
+        // Mapping DTO to Entity
+        action.setLoanAccountId(request.getLoanAccountId());
+        action.setActionType(request.getActionType());
+        action.setNotes(request.getNotes());
+
+        // Auto-set the timestamp for audit purposes
         action.setActionDate(LocalDateTime.now());
-        return actionRepository.save(action);
+
+        collectionActionRepository.save(action);
+
+        return "Collection Action '" + request.getActionType() + "' logged for Loan ID: " + request.getLoanAccountId();
     }
 
     public List<CollectionAction> getHistory(Long loanId) {
-        return actionRepository.findByLoanAccountId(loanId);
+        List<CollectionAction> history = collectionActionRepository.findByLoanAccountId(loanId);
+
+        // If the list is empty, it means no actions were found for this ID
+        if (history.isEmpty()) {
+            throw new ResourceNotFoundException("No collection history found for Loan ID: " + loanId);
+        }
+
+        return history;
     }
 }
