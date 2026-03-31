@@ -32,6 +32,7 @@ public class InterestRuleServiceImpl implements InterestRuleService {
     public InterestRuleResponse addRule(Long productId, InterestRuleRequest request) {
         LoanProduct product = fetchProductOrThrow(productId);
         validateDateRange(request);
+        validateNoOverlap(productId, request, null);
 
         InterestRule rule = InterestRule.builder()
                 .loanProduct(product)
@@ -63,6 +64,7 @@ public class InterestRuleServiceImpl implements InterestRuleService {
     public InterestRuleResponse updateRule(Long productId, Long ruleId, InterestRuleRequest request) {
         InterestRule rule = fetchRuleOrThrow(productId, ruleId);
         validateDateRange(request);
+        validateNoOverlap(productId, request, ruleId);
 
         rule.setRate(request.getRate());
         rule.setEffectiveFrom(request.getEffectiveFrom());
@@ -116,5 +118,32 @@ public class InterestRuleServiceImpl implements InterestRuleService {
                 .currentlyActive(r.getEffectiveTo() == null
                         || !r.getEffectiveTo().isBefore(LocalDate.now()))
                 .build();
+    }
+
+
+    /**
+     * Prevents overlapping date ranges for the same product.
+     * excludeRuleId is null when adding, actual ruleId when updating (to exclude self from check).
+     */
+    private void validateNoOverlap(Long productId, InterestRuleRequest request, Long excludeRuleId) {
+
+        // If effectiveTo is null (open-ended), use a far future date for overlap check
+        LocalDate proposedTo = request.getEffectiveTo() != null
+                ? request.getEffectiveTo()
+                : LocalDate.of(9999, 12, 31);
+
+        boolean overlaps = ruleRepository.existsOverlappingRule(
+                productId,
+                request.getEffectiveFrom(),
+                proposedTo,
+                excludeRuleId);
+
+        if (overlaps) {
+            throw new BusinessValidationException(
+                    "An interest rule already exists for this product that overlaps with " +
+                            request.getEffectiveFrom() + " to " +
+                            (request.getEffectiveTo() != null ? request.getEffectiveTo() : "open-ended") +
+                            ". Close the existing rule first before adding a new one.");
+        }
     }
 }

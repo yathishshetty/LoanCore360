@@ -19,8 +19,6 @@ public interface LoanProductRepository extends JpaRepository<LoanProduct, Long> 
     List<LoanProduct> findByCategory(Category category);
 
 
-    List<LoanProduct> findByCategoryAndStatus(Category category, ProductStatus status);
-
     boolean existsByNameIgnoreCase(String name);
 
 

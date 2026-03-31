@@ -43,6 +43,7 @@ public class ChargeRule {
      * Java: ChargeMode.Flat | ChargeMode.FloatingRate | ChargeMode.Percent
      */
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "Mode", nullable = false, length = 20)
     private ChargeMode mode;
 

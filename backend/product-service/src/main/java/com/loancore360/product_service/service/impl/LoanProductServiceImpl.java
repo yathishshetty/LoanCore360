@@ -181,7 +181,7 @@ public class LoanProductServiceImpl implements LoanProductService {
                             .chargeType(c.getChargeType())
                             .amount(c.getAmount())
                             .mode(c.getMode())
-                            .modeLabel(c.getMode() != null ? c.getMode().getDbValue() : null)
+                            .modeLabel(c.getMode() != null ? c.getMode().name() : null)
                             .build()).toList());
         }
         return b.build();

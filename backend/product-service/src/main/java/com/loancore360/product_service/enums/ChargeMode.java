@@ -1,5 +1,7 @@
 package com.loancore360.product_service.enums;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 /**
  * Maps to MySQL ENUM('Flat','Floating Rate','Percent') in ChargeRule.Mode.
  *
@@ -8,28 +10,15 @@ package com.loancore360.product_service.enums;
  * A JPA AttributeConverter (ChargeModeConverter) handles the translation.
  */
 public enum ChargeMode {
+    @JsonProperty("FLAT")
+    Flat,
 
-    Flat("Flat"),
-    FloatingRate("Floating Rate"),
-    Percent("Percent");
+    @JsonProperty("PERCENT")
+    Percent;
 
-    private final String dbValue;
 
-    ChargeMode(String dbValue) {
-        this.dbValue = dbValue;
-    }
 
-    public String getDbValue() {
-        return dbValue;
-    }
 
-    /** Reverse-lookup used by ChargeModeConverter. */
-    public static ChargeMode fromDbValue(String value) {
-        for (ChargeMode mode : values()) {
-            if (mode.dbValue.equals(value)) {
-                return mode;
-            }
-        }
-        throw new IllegalArgumentException("Unknown ChargeMode DB value: '" + value + "'");
-    }
+
+
 }

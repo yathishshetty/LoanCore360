@@ -45,7 +45,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiResponse<Void>> handleBadJson(HttpMessageNotReadableException ex) {
         String msg = ex.getMessage() != null && ex.getMessage().contains("ChargeMode")
-                ? "Invalid mode value. Accepted: Flat, FloatingRate, Percent"
+                ? "Invalid mode value. Accepted: Flat, Percent"
                 : "Malformed request body: " + ex.getMostSpecificCause().getMessage();
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(msg));
     }

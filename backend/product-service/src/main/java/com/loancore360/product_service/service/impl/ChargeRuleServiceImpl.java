@@ -50,7 +50,7 @@ public class ChargeRuleServiceImpl implements ChargeRuleService {
 
         ChargeRule saved = chargeRepository.save(charge);
         log.info("Added ChargeRule [id={}] type={} mode={} to product [id={}]",
-                saved.getChargeId(), saved.getChargeType(), saved.getMode().getDbValue(), productId);
+                saved.getChargeId(), saved.getChargeType(), saved.getMode().name(), productId);
         return toResponse(saved);
     }
 
@@ -132,7 +132,7 @@ public class ChargeRuleServiceImpl implements ChargeRuleService {
                 .chargeType(c.getChargeType())
                 .amount(c.getAmount())
                 .mode(c.getMode())
-                .modeLabel(c.getMode() != null ? c.getMode().getDbValue() : null)
+                .modeLabel(c.getMode() != null ? c.getMode().name() : null)
                 .build();
     }
 }
