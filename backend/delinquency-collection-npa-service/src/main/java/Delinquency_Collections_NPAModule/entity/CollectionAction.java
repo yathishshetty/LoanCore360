@@ -1,5 +1,6 @@
 package Delinquency_Collections_NPAModule.entity;
 
+import Delinquency_Collections_NPAModule.enums.ActionType;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -23,7 +24,8 @@ public class CollectionAction {
     @Column(nullable = false)
     private Long loanAccountId;
 
-    private String actionType; // Call, Visit, Email, Notice
+    @Enumerated(EnumType.STRING)
+    private ActionType actionType; // Call, Visit, Email, Notice
 
     @Column(length = 1000)
     private String notes;

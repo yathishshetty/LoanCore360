@@ -4,6 +4,7 @@ import Delinquency_Collections_NPAModule.dto.DelinquencyResponseDTO;
 import Delinquency_Collections_NPAModule.dto.CollectionActionRequest;
 import Delinquency_Collections_NPAModule.entity.CollectionAction;
 import Delinquency_Collections_NPAModule.entity.DelinquencyRecord;
+import Delinquency_Collections_NPAModule.enums.Status;
 import Delinquency_Collections_NPAModule.exception.ResourceNotFoundException;
 import Delinquency_Collections_NPAModule.repository.CollectionActionRepository;
 import Delinquency_Collections_NPAModule.repository.DelinquencyRepository;
@@ -32,16 +33,16 @@ public class CollectionsService {
         // Standard Banking Bucket Logic
         if (dpd <= 30) {
             entity.setBucket("0-30");
-            entity.setStatus("Active");
+            entity.setStatus(Status.ACTIVE);
         } else if (dpd <= 60) {
             entity.setBucket("31-60");
-            entity.setStatus("Active");
+            entity.setStatus(Status.ACTIVE);
         } else if (dpd <= 90) {
             entity.setBucket("61-90");
-            entity.setStatus("Active");
+            entity.setStatus(Status.ACTIVE);
         } else {
             entity.setBucket("90+");
-            entity.setStatus("NPA");
+            entity.setStatus(Status.NPA);
         }
 
         DelinquencyRecord savedEntity = delinquencyRepository.save(entity);

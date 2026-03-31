@@ -1,5 +1,6 @@
 package Delinquency_Collections_NPAModule.entity;
 
+import Delinquency_Collections_NPAModule.enums.Status;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -18,6 +19,9 @@ public class DelinquencyRecord {
     private Long loanAccountId;
 
     private Integer daysPastDue;
+
     private String bucket; // 0-30, 31-60, 61-90, 90+
-    private String status; // Active, Resolved, NPA
+
+    @Enumerated(EnumType.STRING)
+    private Status status; // Active, Resolved, NPA
 }
