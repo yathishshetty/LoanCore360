@@ -27,6 +27,7 @@
         <module>loan-account-and-disburse-service</module>
         <module>loan-app-mngmt-service/loan-app-mngmt</module>
         <module>product-service</module>
+        <module>gl-ledger-service</module>
     </modules>
 
     <properties>
