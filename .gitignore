@@ -13,3 +13,4 @@ node_modules/
 
 # Local config with credentials
 **/application-local.properties
+**/application.properties
