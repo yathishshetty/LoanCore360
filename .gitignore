@@ -10,3 +10,6 @@ node_modules/
 
 # Environment
 .env
+
+# Local config with credentials
+**/application-local.properties
