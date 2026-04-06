@@ -1,6 +1,5 @@
 package com.loancore360.product_service.entity;
 
-
 import com.loancore360.product_service.enums.Category;
 import com.loancore360.product_service.enums.InterestMethod;
 import com.loancore360.product_service.enums.ProductStatus;
@@ -8,12 +7,12 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-
 @Entity
-@Table(name="LoanProduct")
+@Table(name = "LoanProduct")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -52,10 +51,20 @@ public class LoanProduct {
     @Enumerated(EnumType.STRING)
     @Column(name = "Status", nullable = false, length = 50)
     @Builder.Default
-    private ProductStatus status=ProductStatus.ACTIVE;
+    private ProductStatus status = ProductStatus.ACTIVE;
 
+    // ---- NEW FIELDS ----
 
-    /* ---- Relationships ---- */
+    @Column(name = "IsDeleted", nullable = false)
+    @Builder.Default
+    private Boolean isDeleted = false;
+    // Soft delete flag — false by default on creation
+
+    @Column(name = "DeletedAt")
+    private LocalDateTime deletedAt;
+    // Null = not deleted. Populated when soft delete happens.
+
+    // ---- Relationships ----
 
     @OneToMany(mappedBy = "loanProduct", cascade = CascadeType.ALL,
             orphanRemoval = true, fetch = FetchType.LAZY)
@@ -66,5 +75,4 @@ public class LoanProduct {
             orphanRemoval = true, fetch = FetchType.LAZY)
     @Builder.Default
     private List<ChargeRule> chargeRules = new ArrayList<>();
-
 }

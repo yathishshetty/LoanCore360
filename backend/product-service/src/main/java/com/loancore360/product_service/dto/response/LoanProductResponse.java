@@ -7,6 +7,7 @@ import lombok.Builder;
 import lombok.Getter;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Getter
@@ -20,7 +21,11 @@ public class LoanProductResponse {
     private Integer         minTenure;
     private Integer         maxTenure;
     private InterestMethod  interestMethod;
-    private ProductStatus status;
+    private ProductStatus   status;
+
+    private LocalDateTime   deletedAt;
+    // ADDED: null for normal products, populated for soft-deleted ones
+    // Exposed for admin audit visibility
 
     // Only populated by GET /{id}/full
     private List<InterestRuleResponse> interestRules;

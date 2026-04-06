@@ -54,7 +54,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleDataIntegrity(DataIntegrityViolationException ex) {
         log.error("Data integrity violation: {}", ex.getMostSpecificCause().getMessage());
         String root = ex.getMostSpecificCause().getMessage();
-        String message = root.contains("uq_chargerule_product_type")
+        String message = root.contains("uq_chargerule_product_type_active")
                 ? "A charge rule of this type already exists for the product."
                 : root.contains("uq_interest_rule_product_from")
                 ? "An interest rule with this effective-from date already exists for the product."

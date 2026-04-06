@@ -1,6 +1,5 @@
 package com.loancore360.product_service.service.impl;
 
-
 import com.loancore360.product_service.dto.request.ChargeRuleRequest;
 import com.loancore360.product_service.dto.response.ChargeRuleResponse;
 import com.loancore360.product_service.entity.ChargeRule;
@@ -18,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,50 +36,67 @@ public class ChargeRuleServiceImpl implements ChargeRuleService {
         LoanProduct product = fetchProductOrThrow(productId);
         validateChargeRequest(request);
 
-        if (chargeRepository.existsByLoanProduct_ProductIdAndChargeType(productId, request.getChargeType())) {
+        if (chargeRepository.existsByLoanProduct_ProductIdAndChargeTypeAndIsDeletedFalse(
+                productId, request.getChargeType())) {
             throw new BusinessValidationException(
-                    "A '" + request.getChargeType() + "' charge already exists for this product. Update it instead.");
+                    "A '" + request.getChargeType()
+                            + "' charge already exists for this product. Update it instead.");
         }
+        // CHANGED: uses IsDeletedFalse variant
+        // Soft-deleted Processing fee no longer blocks adding a new one
 
         ChargeRule charge = ChargeRule.builder()
                 .loanProduct(product)
                 .chargeType(request.getChargeType())
                 .amount(request.getAmount())
                 .mode(request.getMode())
+                // isDeleted defaults to false via @Builder.Default
                 .build();
 
         ChargeRule saved = chargeRepository.save(charge);
         log.info("Added ChargeRule [id={}] type={} mode={} to product [id={}]",
-                saved.getChargeId(), saved.getChargeType(), saved.getMode().name(), productId);
+                saved.getChargeId(), saved.getChargeType(),
+                saved.getMode().name(), productId);
         return toResponse(saved);
     }
 
     @Override
     public List<ChargeRuleResponse> getChargesForProduct(Long productId) {
         ensureProductExists(productId);
-        return chargeRepository.findByLoanProduct_ProductId(productId)
+        return chargeRepository.findByLoanProduct_ProductIdAndIsDeletedFalse(productId)
                 .stream().map(this::toResponse).toList();
+        // CHANGED: soft-deleted charges hidden from list
     }
 
     @Override
-    public Optional<ChargeRuleResponse> getChargeByType(Long productId, ChargeType chargeType) {
+    public Optional<ChargeRuleResponse> getChargeByType(
+            Long productId, ChargeType chargeType) {
         ensureProductExists(productId);
-        return chargeRepository.findByLoanProduct_ProductIdAndChargeType(productId, chargeType)
+        return chargeRepository
+                .findByLoanProduct_ProductIdAndChargeTypeAndIsDeletedFalse(
+                        productId, chargeType)
                 .map(this::toResponse);
+        // CHANGED: Disbursement Service gets only active charge
     }
 
     @Override
     @Transactional
-    public ChargeRuleResponse updateCharge(Long productId, Long chargeId, ChargeRuleRequest request) {
+    public ChargeRuleResponse updateCharge(Long productId, Long chargeId,
+                                           ChargeRuleRequest request) {
         ChargeRule charge = fetchChargeOrThrow(productId, chargeId);
+        // Returns 404 for soft-deleted charges
+
         validateChargeRequest(request);
 
-        // Guard against creating a duplicate charge type during type change
         if (!charge.getChargeType().equals(request.getChargeType())
-                && chargeRepository.existsByLoanProduct_ProductIdAndChargeType(productId, request.getChargeType())) {
+                && chargeRepository
+                .existsByLoanProduct_ProductIdAndChargeTypeAndIsDeletedFalse(
+                        productId, request.getChargeType())) {
             throw new BusinessValidationException(
-                    "A '" + request.getChargeType() + "' charge already exists for this product.");
+                    "A '" + request.getChargeType()
+                            + "' charge already exists for this product.");
         }
+        // CHANGED: type-change guard ignores soft-deleted charges
 
         charge.setChargeType(request.getChargeType());
         charge.setAmount(request.getAmount());
@@ -93,25 +110,41 @@ public class ChargeRuleServiceImpl implements ChargeRuleService {
     @Transactional
     public void deleteCharge(Long productId, Long chargeId) {
         ChargeRule charge = fetchChargeOrThrow(productId, chargeId);
-        chargeRepository.delete(charge);
-        log.warn("Deleted ChargeRule [id={}] from product [id={}]", chargeId, productId);
+        // Handles: not found → 404
+        // Handles: already soft-deleted → 404
+        // Handles: wrong product → 422
+
+        // SOFT DELETE
+        charge.setIsDeleted(true);
+        charge.setDeletedAt(LocalDateTime.now());
+
+        chargeRepository.save(charge);
+        // UPDATE ChargeRule SET IsDeleted=true, DeletedAt=? WHERE ChargeID=?
+
+        log.warn("Soft deleted ChargeRule [id={}] from product [id={}] at {}",
+                chargeId, productId, charge.getDeletedAt());
     }
 
-    /* ---- helpers ---- */
+    // ------------------------------------------------------------------ HELPERS
 
     private LoanProduct fetchProductOrThrow(Long productId) {
-        return productRepository.findById(productId)
+        return productRepository.findByProductIdAndIsDeletedFalse(productId)
                 .orElseThrow(() -> ResourceNotFoundException.of("LoanProduct", productId));
+        // CHANGED: Cannot add charges to soft-deleted product
     }
 
     private void ensureProductExists(Long productId) {
-        if (!productRepository.existsById(productId))
-            throw ResourceNotFoundException.of("LoanProduct", productId);
+        productRepository.findByProductIdAndIsDeletedFalse(productId)
+                .orElseThrow(() -> ResourceNotFoundException.of("LoanProduct", productId));
+        // CHANGED: Soft-deleted product → 404
     }
 
     private ChargeRule fetchChargeOrThrow(Long productId, Long chargeId) {
-        ChargeRule charge = chargeRepository.findById(chargeId)
+        ChargeRule charge = chargeRepository.findByChargeIdAndIsDeletedFalse(chargeId)
                 .orElseThrow(() -> ResourceNotFoundException.of("ChargeRule", chargeId));
+        // CHANGED: findByChargeIdAndIsDeletedFalse
+        // Soft-deleted charge → 404
+
         if (!charge.getLoanProduct().getProductId().equals(productId))
             throw new BusinessValidationException(
                     "ChargeRule " + chargeId + " does not belong to product " + productId);
@@ -121,7 +154,8 @@ public class ChargeRuleServiceImpl implements ChargeRuleService {
     private void validateChargeRequest(ChargeRuleRequest req) {
         if (req.getMode() == ChargeMode.Percent
                 && req.getAmount().compareTo(BigDecimal.valueOf(100)) > 0) {
-            throw new BusinessValidationException("Percentage charge amount cannot exceed 100.");
+            throw new BusinessValidationException(
+                    "Percentage charge amount cannot exceed 100.");
         }
     }
 
@@ -133,6 +167,8 @@ public class ChargeRuleServiceImpl implements ChargeRuleService {
                 .amount(c.getAmount())
                 .mode(c.getMode())
                 .modeLabel(c.getMode() != null ? c.getMode().name() : null)
+                .deletedAt(c.getDeletedAt())
+                // ADDED: null for active charges, populated for soft-deleted
                 .build();
     }
 }
