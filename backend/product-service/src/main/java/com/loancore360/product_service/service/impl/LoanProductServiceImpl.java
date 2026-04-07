@@ -1,10 +1,5 @@
 package com.loancore360.product_service.service.impl;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import com.loancore360.product_service.audit.AuditContext;
-import com.loancore360.product_service.audit.AuditService;
 import com.loancore360.product_service.dto.request.LoanProductRequest;
 import com.loancore360.product_service.dto.response.ChargeRuleResponse;
 import com.loancore360.product_service.dto.response.InterestRuleResponse;
@@ -34,12 +29,6 @@ import java.util.List;
 public class LoanProductServiceImpl implements LoanProductService {
 
     private final LoanProductRepository productRepository;
-    private final AuditService auditService;
-    // ADDED: injected via @RequiredArgsConstructor
-
-    private final ObjectMapper objectMapper =
-            new ObjectMapper().registerModule(new JavaTimeModule());
-    // For capturing old snapshots before update
 
     @Override
     @Transactional
@@ -56,26 +45,19 @@ public class LoanProductServiceImpl implements LoanProductService {
                 .maxTenure(request.getMaxTenure())
                 .interestMethod(request.getInterestMethod())
                 .status(ProductStatus.ACTIVE)
-                .createdBy(AuditContext.getCurrentUser())
-                // ADDED: "DUMMY_ADMIN" now, JWT user later
-                .createdAt(LocalDateTime.now())
-                // ADDED: exact creation timestamp
+                // isDeleted defaults to false via @Builder.Default — no need to set manually
                 .build();
 
         LoanProduct saved = productRepository.save(product);
-
-        auditService.logCreate("LoanProduct", saved.getProductId(), saved);
-        // ADDED: write CREATE entry to AuditLog table
-        // Action=CREATE, OldValue=null, NewValue={full product JSON}
-
-        log.info("Created LoanProduct [id={}] name={} by {}",
-                saved.getProductId(), saved.getName(), saved.getCreatedBy());
+        log.info("Created LoanProduct [id={}] name={}", saved.getProductId(), saved.getName());
         return toResponse(saved, false);
     }
 
     @Override
     public LoanProductResponse getProductById(Long productId) {
         return toResponse(fetchOrThrow(productId), false);
+        // fetchOrThrow now uses findByProductIdAndIsDeletedFalse
+        // soft-deleted product → 404 automatically
     }
 
     @Override
@@ -87,38 +69,37 @@ public class LoanProductServiceImpl implements LoanProductService {
     public Page<LoanProductResponse> getAll(Pageable pageable) {
         return productRepository.findByIsDeletedFalse(pageable)
                 .map(p -> toResponse(p, false));
+        // CHANGED: findByIsDeletedFalse — excludes soft-deleted from list
     }
 
     @Override
     public List<LoanProductResponse> getByCategory(Category category) {
-        return productRepository.findByCategoryAndIsDeletedFalse(category)
-                .stream().map(p -> toResponse(p, false)).toList();
+        return productRepository.findByCategoryAndIsDeletedFalse(category).stream()
+                .map(p -> toResponse(p, false)).toList();
+        // CHANGED: uses updated repository method
     }
 
     @Override
     public List<LoanProductResponse> getByStatus(ProductStatus status) {
-        return productRepository.findByStatusAndIsDeletedFalse(status)
-                .stream().map(p -> toResponse(p, false)).toList();
+        return productRepository.findByStatusAndIsDeletedFalse(status).stream()
+                .map(p -> toResponse(p, false)).toList();
+        // CHANGED: uses updated repository method
     }
 
     @Override
-    public List<LoanProductResponse> findEligibleProducts(
-            BigDecimal amount, Integer tenureMonths) {
-        return productRepository.findEligibleProducts(amount, tenureMonths)
-                .stream().map(p -> toResponse(p, false)).toList();
+    public List<LoanProductResponse> findEligibleProducts(BigDecimal amount, Integer tenureMonths) {
+        return productRepository.findEligibleProducts(amount, tenureMonths).stream()
+                .map(p -> toResponse(p, false)).toList();
+        // No change here — @Query already updated with isDeleted = false
     }
 
     @Override
     @Transactional
     public LoanProductResponse update(Long productId, LoanProductRequest request) {
         LoanProduct product = fetchOrThrow(productId);
+        // fetchOrThrow returns 404 for soft-deleted → can't update a deleted product
         validateAmountAndTenure(request);
         ensureNameUnique(request.getName().trim(), productId);
-
-        String oldSnapshot = toJsonSnapshot(product);
-        // ADDED: capture BEFORE making any changes
-        // Once setters are called, old values are gone
-        // Must snapshot NOW while values are still original
 
         product.setName(request.getName().trim());
         product.setCategory(request.getProductCategory());
@@ -127,75 +108,42 @@ public class LoanProductServiceImpl implements LoanProductService {
         product.setMinTenure(request.getMinTenure());
         product.setMaxTenure(request.getMaxTenure());
         product.setInterestMethod(request.getInterestMethod());
-        product.setUpdatedBy(AuditContext.getCurrentUser());
-        // ADDED: WHO made this update
-        product.setUpdatedAt(LocalDateTime.now());
-        // ADDED: WHEN this update happened
 
-        LoanProduct saved = productRepository.save(product);
-
-        auditService.logUpdate("LoanProduct", productId, oldSnapshot, saved);
-        // ADDED: write UPDATE entry — old snapshot vs new saved state
-
-        log.info("Updated LoanProduct [id={}] by {}", productId,
-                AuditContext.getCurrentUser());
-        return toResponse(saved, false);
+        log.info("Updated LoanProduct [id={}]", productId);
+        return toResponse(productRepository.save(product), false);
     }
 
     @Override
     @Transactional
     public LoanProductResponse changeStatus(Long productId, ProductStatus newStatus) {
         LoanProduct product = fetchOrThrow(productId);
-
-        String oldSnapshot = toJsonSnapshot(product);
-        // ADDED: capture old status before changing
-
+        // fetchOrThrow returns 404 for soft-deleted → can't change status of deleted product
         product.setStatus(newStatus);
-        product.setUpdatedBy(AuditContext.getCurrentUser());
-        // ADDED
-        product.setUpdatedAt(LocalDateTime.now());
-        // ADDED
-
-        LoanProduct saved = productRepository.save(product);
-
-        auditService.logUpdate("LoanProduct", productId, oldSnapshot, saved);
-        // ADDED: audit records old status and new status
-
-        log.info("Changed LoanProduct [id={}] status → {} by {}",
-                productId, newStatus, AuditContext.getCurrentUser());
-        return toResponse(saved, false);
+        log.info("Changed LoanProduct [id={}] status → {}", productId, newStatus);
+        return toResponse(productRepository.save(product), false);
     }
 
     @Override
     @Transactional
     public void delete(Long productId) {
         LoanProduct product = fetchOrThrow(productId);
+        // fetchOrThrow already handles: not found → 404
+        // Also handles: already soft-deleted → 404 (treated as not found)
 
         if (ProductStatus.ACTIVE == product.getStatus()) {
             throw new BusinessValidationException(
-                    "Cannot delete an ACTIVE product. " +
-                            "Change its status to INACTIVE or RETIRED first.");
+                    "Cannot delete an ACTIVE product. Change its status to INACTIVE or RETIRED first.");
         }
 
-        String oldSnapshot = toJsonSnapshot(product);
-        // ADDED: capture full state before soft deletion
-
+        // SOFT DELETE — row stays in DB, just marked as deleted
         product.setIsDeleted(true);
         product.setDeletedAt(LocalDateTime.now());
-        product.setUpdatedBy(AuditContext.getCurrentUser());
-        // ADDED: who triggered the deletion
-        product.setUpdatedAt(LocalDateTime.now());
-        // ADDED: when deletion happened
 
         productRepository.save(product);
+        // save() → UPDATE LoanProduct SET IsDeleted=true, DeletedAt=? WHERE ProductID=?
+        // Row is never physically removed
 
-        auditService.logDelete("LoanProduct", productId, oldSnapshot,
-                "Soft deleted — status was " + product.getStatus());
-        // ADDED: audit DELETE entry with full snapshot of what was deleted
-        // Remarks capture context — what status was the product in when deleted
-
-        log.warn("Soft deleted LoanProduct [id={}] by {} at {}",
-                productId, AuditContext.getCurrentUser(), product.getDeletedAt());
+        log.warn("Soft deleted LoanProduct [id={}] at {}", productId, product.getDeletedAt());
     }
 
     // ------------------------------------------------------------------ HELPERS
@@ -203,6 +151,10 @@ public class LoanProductServiceImpl implements LoanProductService {
     private LoanProduct fetchOrThrow(Long productId) {
         return productRepository.findByProductIdAndIsDeletedFalse(productId)
                 .orElseThrow(() -> ResourceNotFoundException.of("LoanProduct", productId));
+        // CHANGED: uses new repository method
+        // findByProductIdAndIsDeletedFalse → only finds non-deleted products
+        // If soft-deleted or genuinely not found → Optional.empty() → 404
+        // Client cannot distinguish between "never existed" and "soft-deleted" — intentional
     }
 
     private void validateAmountAndTenure(LoanProductRequest request) {
@@ -214,29 +166,18 @@ public class LoanProductServiceImpl implements LoanProductService {
 
     private void ensureNameUnique(String name, Long excludeId) {
         if (!productRepository.existsByNameIgnoreCaseAndIsDeletedFalse(name)) return;
+        // CHANGED: ignores soft-deleted records in name uniqueness check
+        // So soft-deleted "Home Loan" frees up the name for reuse
+
         if (excludeId != null) {
-            productRepository.findByProductIdAndIsDeletedFalse(excludeId)
-                    .ifPresent(existing -> {
-                        if (!existing.getName().equalsIgnoreCase(name))
-                            throw new BusinessValidationException(
-                                    "A loan product named '" + name + "' already exists.");
-                    });
+            productRepository.findByProductIdAndIsDeletedFalse(excludeId).ifPresent(existing -> {
+                if (!existing.getName().equalsIgnoreCase(name))
+                    throw new BusinessValidationException(
+                            "A loan product named '" + name + "' already exists.");
+            });
         } else {
             throw new BusinessValidationException(
                     "A loan product named '" + name + "' already exists.");
-        }
-    }
-
-    private String toJsonSnapshot(Object obj) {
-        // ADDED: helper to capture old state before update/delete
-        // Returns JSON string of the object's current state
-        // Must be called BEFORE any setters are called
-        try {
-            return objectMapper.writeValueAsString(obj);
-        } catch (JsonProcessingException e) {
-            log.error("Failed to snapshot object for audit: {}", e.getMessage());
-            return "{\"error\":\"snapshot failed\"}";
-            // Fallback — audit snapshot failure must never break main operation
         }
     }
 
@@ -251,15 +192,10 @@ public class LoanProductServiceImpl implements LoanProductService {
                 .maxTenure(p.getMaxTenure())
                 .interestMethod(p.getInterestMethod())
                 .status(p.getStatus())
-                .deletedAt(p.getDeletedAt())
-                .createdBy(p.getCreatedBy())
-                // ADDED in response
-                .createdAt(p.getCreatedAt())
-                // ADDED in response
-                .updatedBy(p.getUpdatedBy())
-                // ADDED in response — null if never updated
-                .updatedAt(p.getUpdatedAt());
-        // ADDED in response — null if never updated
+                .deletedAt(p.getDeletedAt());
+        // ADDED: expose deletedAt in response
+        // null = not deleted, value = when it was soft-deleted
+        // Useful for admin audit screens
 
         if (includeRules) {
             b.interestRules(p.getInterestRules().stream().map(r ->
