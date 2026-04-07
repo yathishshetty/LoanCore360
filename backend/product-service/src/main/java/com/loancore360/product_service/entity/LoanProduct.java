@@ -53,16 +53,32 @@ public class LoanProduct {
     @Builder.Default
     private ProductStatus status = ProductStatus.ACTIVE;
 
-    // ---- NEW FIELDS ----
+    // ---- Soft Delete Fields ----
 
     @Column(name = "IsDeleted", nullable = false)
     @Builder.Default
     private Boolean isDeleted = false;
-    // Soft delete flag — false by default on creation
 
     @Column(name = "DeletedAt")
     private LocalDateTime deletedAt;
-    // Null = not deleted. Populated when soft delete happens.
+
+    // ---- Audit Fields ----
+
+    @Column(name = "CreatedBy", nullable = false, length = 100)
+    private String createdBy;
+    // WHO created — set once, never changes
+
+    @Column(name = "CreatedAt", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+    // WHEN created — updatable=false protects from accidental overwrite
+
+    @Column(name = "UpdatedBy", length = 100)
+    private String updatedBy;
+    // WHO last updated — null until first update
+
+    @Column(name = "UpdatedAt")
+    private LocalDateTime updatedAt;
+    // WHEN last updated — null until first update
 
     // ---- Relationships ----
 

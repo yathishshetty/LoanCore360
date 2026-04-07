@@ -30,18 +30,29 @@ public class InterestRule {
     @Column(name = "EffectiveFrom", nullable = false)
     private LocalDate effectiveFrom;
 
-    /** NULL = open-ended (currently active). */
     @Column(name = "EffectiveTo")
     private LocalDate effectiveTo;
 
-    // ---- NEW FIELDS ----
+    // ---- Soft Delete Fields ----
 
     @Column(name = "IsDeleted", nullable = false)
     @Builder.Default
     private Boolean isDeleted = false;
-    // Soft delete flag — false by default on creation
 
     @Column(name = "DeletedAt")
     private LocalDateTime deletedAt;
-    // null = not deleted. Populated when soft delete happens.
+
+    // ---- Audit Fields ----
+
+    @Column(name = "CreatedBy", nullable = false, length = 100)
+    private String createdBy;
+
+    @Column(name = "CreatedAt", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    @Column(name = "UpdatedBy", length = 100)
+    private String updatedBy;
+
+    @Column(name = "UpdatedAt")
+    private LocalDateTime updatedAt;
 }
