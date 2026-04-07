@@ -2,9 +2,13 @@ package com.loan.identity_service.Controller;
 
 import com.loan.identity_service.Service.AuditLogService;
 import com.loan.identity_service.Service.UserService;
+import com.loan.identity_service.dto.AuthResponse;
+import com.loan.identity_service.dto.UserRegistrationRequest;
+import com.loan.identity_service.dto.UserResponse;
 import com.loan.identity_service.entity.User;
 import com.loan.identity_service.repository.UserRepository;
 import com.loan.identity_service.security.JwtService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
@@ -32,28 +36,23 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public User register(@RequestBody User user){
-
-//        auditLogService.logAction(user.getUserId(),"REGISTERED");
-
-        return userService.register(user);
-    }
-
-
-    @GetMapping("/test")
-    public String test(){
-        return "API working";
+    public UserResponse register(@RequestBody UserRegistrationRequest request) {
+        return userService.register(request);
     }
 
     @PostMapping("/login")
-    public String login(@RequestBody User request) {
-        User user = userRepository.findByUsername(request.getUsername())
+    public AuthResponse login(@RequestBody UserRegistrationRequest loginRequest, HttpServletRequest request) {
+        User user = userRepository.findByUsername(loginRequest.getUsername())
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
-        if (passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            String token = jwtService.generateToken(user.getUsername());
-            auditLogService.logAction(user.getUserId(), "LOGIN");
-            return token;
+        if (passwordEncoder.matches(loginRequest.getPassword(), user.getPassword())) {
+            String token = jwtService.generateToken(
+                    user.getUsername(),
+                    user.getRole().name()   // e.g. "ADMIN", "APPROVER", "OPERATIONS"
+            );
+            auditLogService.logAction(user.getUserId(), "LOGIN",request);
+
+            return new AuthResponse(token, user.getUsername(), user.getRole().name());
         }
 
         throw new RuntimeException("Invalid credentials");

@@ -7,6 +7,7 @@ import com.loan.appraisal_service.exception.AppraisalNotFoundException;
 import com.loan.appraisal_service.exception.DuplicateAppraisalException;
 import com.loan.appraisal_service.repository.CreditAppraisalRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 
@@ -19,6 +20,7 @@ public class CreditAppraisalService {
         this.creditAppraisalRepository = creditAppraisalRepository;
     }
 
+    @Transactional
     public AppraisalResponse submitAppraisal(CreditAppraisal appraisal) {
         if (creditAppraisalRepository.findByApplicationId(appraisal.getApplicationId()).isPresent()) {
             throw new DuplicateAppraisalException(appraisal.getApplicationId());

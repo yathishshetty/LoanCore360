@@ -8,3 +8,4 @@ public enum Role {
     COLLECTIONS,
     ADMIN
 }
+
