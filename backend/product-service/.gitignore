@@ -35,3 +35,9 @@ build/
 
 ## SQL ##
 src/main/resources/application.properties
+
+# Environment variables — never commit
+.env
+*.env
+.env.local
+.env.production

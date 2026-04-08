@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -21,6 +22,8 @@ public class InterestRuleController {
 
     /** POST /api/v1/loan-products/{productId}/interest-rules */
     @PostMapping
+    @PreAuthorize("hasRole('BANK_ADMIN')")
+    // WHY: Only Bank Admin configures interest rates
     public ResponseEntity<ApiResponse<InterestRuleResponse>> addRule(
             @PathVariable Long productId,
             @Valid @RequestBody InterestRuleRequest request) {
@@ -30,6 +33,8 @@ public class InterestRuleController {
 
     /** GET /api/v1/loan-products/{productId}/interest-rules — full history */
     @GetMapping
+    @PreAuthorize("hasAnyRole('BANK_ADMIN', 'BRANCH_OFFICER', 'CREDIT_APPROVER')")
+    // WHY: Rate history visible to all internal staff
     public ResponseEntity<ApiResponse<List<InterestRuleResponse>>> getRules(@PathVariable Long productId) {
         return ResponseEntity.ok(ApiResponse.success(interestRuleService.getRulesForProduct(productId)));
     }
@@ -39,6 +44,11 @@ public class InterestRuleController {
      * Rate effective today — called by loan-account-service during origination.
      */
     @GetMapping("/current")
+    @PreAuthorize("hasAnyRole('BANK_ADMIN', 'BRANCH_OFFICER', " +
+            "'CREDIT_APPROVER', 'DISBURSEMENT_SERVICE')")
+    // WHY: /current is the most called endpoint
+    // Also called by Disbursement microservice using service account
+    // DISBURSEMENT_SERVICE role used by that microservice's JWT
     public ResponseEntity<ApiResponse<InterestRuleResponse>> getCurrentRate(@PathVariable Long productId) {
         return interestRuleService.getCurrentEffectiveRate(productId)
                 .map(r -> ResponseEntity.ok(ApiResponse.success(r)))
@@ -48,6 +58,8 @@ public class InterestRuleController {
 
     /** PUT /api/v1/loan-products/{productId}/interest-rules/{ruleId} */
     @PutMapping("/{ruleId}")
+    @PreAuthorize("hasRole('BANK_ADMIN')")
+    // WHY: Rate updates are Bank Admin only
     public ResponseEntity<ApiResponse<InterestRuleResponse>> updateRule(
             @PathVariable Long productId,
             @PathVariable Long ruleId,
@@ -58,6 +70,7 @@ public class InterestRuleController {
 
     /** DELETE /api/v1/loan-products/{productId}/interest-rules/{ruleId} */
     @DeleteMapping("/{ruleId}")
+    @PreAuthorize("hasRole('BANK_ADMIN')")
     public ResponseEntity<ApiResponse<Void>> deleteRule(
             @PathVariable Long productId,
             @PathVariable Long ruleId) {
