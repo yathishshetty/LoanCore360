@@ -1,5 +1,6 @@
 package com.loancore360.product_service.service.impl;
 
+import com.loancore360.product_service.dto.request.CloseInterestRuleRequest;
 import com.loancore360.product_service.dto.request.InterestRuleRequest;
 import com.loancore360.product_service.dto.response.InterestRuleResponse;
 import com.loancore360.product_service.entity.InterestRule;
@@ -34,16 +35,12 @@ public class InterestRuleServiceImpl implements InterestRuleService {
         LoanProduct product = fetchProductOrThrow(productId);
         validateDateRange(request);
         validateNoOverlap(productId, request, null);
-        // validateNoOverlap uses existsOverlappingRule
-        // which now filters isDeleted = false
-        // so soft-deleted rules don't block new rule creation
 
         InterestRule rule = InterestRule.builder()
                 .loanProduct(product)
                 .rate(request.getRate())
                 .effectiveFrom(request.getEffectiveFrom())
                 .effectiveTo(request.getEffectiveTo())
-                // isDeleted defaults to false via @Builder.Default
                 .build();
 
         InterestRule saved = ruleRepository.save(rule);
@@ -58,15 +55,12 @@ public class InterestRuleServiceImpl implements InterestRuleService {
         return ruleRepository
                 .findByLoanProduct_ProductIdAndIsDeletedFalseOrderByEffectiveFromDesc(productId)
                 .stream().map(this::toResponse).toList();
-        // CHANGED: uses updated method — soft-deleted rules hidden
     }
 
     @Override
     public Optional<InterestRuleResponse> getCurrentEffectiveRate(Long productId) {
         ensureProductExists(productId);
         return ruleRepository.findCurrentEffectiveRate(productId).map(this::toResponse);
-        // No change — findCurrentEffectiveRate calls findEffectiveRulesOnDate
-        // which already filters isDeleted = false
     }
 
     @Override
@@ -74,13 +68,18 @@ public class InterestRuleServiceImpl implements InterestRuleService {
     public InterestRuleResponse updateRule(Long productId, Long ruleId,
                                            InterestRuleRequest request) {
         InterestRule rule = fetchRuleOrThrow(productId, ruleId);
-        // fetchRuleOrThrow returns 404 for soft-deleted rules
-        // Cannot update a soft-deleted rule
+
+        // Block update if rule is currently active
+        // An active rule may have loans running against it — rate cannot change
+        if (isRuleCurrentlyActive(rule)) {
+            throw new BusinessValidationException(
+                "Cannot update an active interest rule. " +
+                "Close it first by setting effectiveTo, " +
+                "then create a new rule with the updated rate.");
+        }
 
         validateDateRange(request);
         validateNoOverlap(productId, request, ruleId);
-        // validateNoOverlap excludes self (ruleId) from overlap check
-        // and also ignores soft-deleted rules
 
         rule.setRate(request.getRate());
         rule.setEffectiveFrom(request.getEffectiveFrom());
@@ -92,19 +91,48 @@ public class InterestRuleServiceImpl implements InterestRuleService {
 
     @Override
     @Transactional
+    public InterestRuleResponse closeRule(Long productId, Long ruleId,
+                                          CloseInterestRuleRequest request) {
+        InterestRule rule = fetchRuleOrThrow(productId, ruleId);
+
+        if (!request.getEffectiveTo().isAfter(rule.getEffectiveFrom())) {
+            throw new BusinessValidationException(
+                "effectiveTo must be after the rule's effectiveFrom: "
+                + rule.getEffectiveFrom());
+        }
+
+        if (request.getEffectiveTo().isBefore(LocalDate.now())) {
+            throw new BusinessValidationException(
+                "effectiveTo cannot be in the past. Use today or a future date.");
+        }
+
+        if (rule.getEffectiveTo() != null) {
+            throw new BusinessValidationException(
+                "This rule is already closed. EffectiveTo: " + rule.getEffectiveTo());
+        }
+
+        rule.setEffectiveTo(request.getEffectiveTo());
+
+        log.info("Closed InterestRule [id={}] on product [id={}] effectiveTo={}",
+                ruleId, productId, request.getEffectiveTo());
+        return toResponse(ruleRepository.save(rule));
+    }
+
+    @Override
+    @Transactional
     public void deleteRule(Long productId, Long ruleId) {
         InterestRule rule = fetchRuleOrThrow(productId, ruleId);
-        // Handles: not found → 404
-        // Handles: already soft-deleted → 404
-        // Handles: wrong product → 422
 
-        // SOFT DELETE
-        rule.setIsDeleted(true);
+        // Cannot soft-delete an active rule — close it first
+        if (isRuleCurrentlyActive(rule)) {
+            throw new BusinessValidationException(
+                "Cannot delete an active interest rule. " +
+                "Close it first by setting effectiveTo.");
+        }
+
+        rule.setDeleted(true);
         rule.setDeletedAt(LocalDateTime.now());
-
         ruleRepository.save(rule);
-        // UPDATE InterestRule SET IsDeleted=true, DeletedAt=? WHERE RuleID=?
-        // Row preserved — rate history never physically removed
 
         log.warn("Soft deleted InterestRule [id={}] from product [id={}] at {}",
                 ruleId, productId, rule.getDeletedAt());
@@ -112,30 +140,30 @@ public class InterestRuleServiceImpl implements InterestRuleService {
 
     // ------------------------------------------------------------------ HELPERS
 
+    private boolean isRuleCurrentlyActive(InterestRule rule) {
+        LocalDate today = LocalDate.now();
+        boolean hasStarted  = !rule.getEffectiveFrom().isAfter(today);
+        boolean hasNotEnded = rule.getEffectiveTo() == null
+                           || !rule.getEffectiveTo().isBefore(today);
+        return hasStarted && hasNotEnded;
+    }
+
     private LoanProduct fetchProductOrThrow(Long productId) {
         return productRepository.findByProductIdAndIsDeletedFalse(productId)
                 .orElseThrow(() -> ResourceNotFoundException.of("LoanProduct", productId));
-        // CHANGED: uses soft-delete-aware method
-        // Cannot add rules to a soft-deleted product
     }
 
     private void ensureProductExists(Long productId) {
         productRepository.findByProductIdAndIsDeletedFalse(productId)
                 .orElseThrow(() -> ResourceNotFoundException.of("LoanProduct", productId));
-        // CHANGED: checks only non-deleted products
-        // Soft-deleted product → 404 → cannot query rules of deleted product
     }
 
     private InterestRule fetchRuleOrThrow(Long productId, Long ruleId) {
         InterestRule rule = ruleRepository.findByRuleIdAndIsDeletedFalse(ruleId)
                 .orElseThrow(() -> ResourceNotFoundException.of("InterestRule", ruleId));
-        // CHANGED: findByRuleIdAndIsDeletedFalse
-        // Soft-deleted rule → Optional.empty() → 404
-        // Cannot update or delete an already soft-deleted rule
-
         if (!rule.getLoanProduct().getProductId().equals(productId))
             throw new BusinessValidationException(
-                    "InterestRule " + ruleId + " does not belong to product " + productId);
+                "InterestRule " + ruleId + " does not belong to product " + productId);
         return rule;
     }
 
@@ -143,6 +171,24 @@ public class InterestRuleServiceImpl implements InterestRuleService {
         if (req.getEffectiveTo() != null
                 && !req.getEffectiveTo().isAfter(req.getEffectiveFrom()))
             throw new BusinessValidationException("effectiveTo must be after effectiveFrom");
+    }
+
+    private void validateNoOverlap(Long productId, InterestRuleRequest request,
+                                    Long excludeRuleId) {
+        LocalDate proposedTo = request.getEffectiveTo() != null
+                ? request.getEffectiveTo()
+                : LocalDate.of(9999, 12, 31);
+
+        boolean overlaps = ruleRepository.existsOverlappingRule(
+                productId, request.getEffectiveFrom(), proposedTo, excludeRuleId);
+
+        if (overlaps) {
+            throw new BusinessValidationException(
+                "An interest rule already exists for this product that overlaps with "
+                + request.getEffectiveFrom() + " to "
+                + (request.getEffectiveTo() != null ? request.getEffectiveTo() : "open-ended")
+                + ". Close the existing rule first before adding a new one.");
+        }
     }
 
     private InterestRuleResponse toResponse(InterestRule r) {
@@ -155,33 +201,6 @@ public class InterestRuleServiceImpl implements InterestRuleService {
                 .currentlyActive(r.getEffectiveTo() == null
                         || !r.getEffectiveTo().isBefore(LocalDate.now()))
                 .deletedAt(r.getDeletedAt())
-                // ADDED: expose deletedAt in response
-                // null for normal rules, populated for soft-deleted ones
                 .build();
-    }
-
-    private void validateNoOverlap(Long productId, InterestRuleRequest request,
-                                   Long excludeRuleId) {
-        LocalDate proposedTo = request.getEffectiveTo() != null
-                ? request.getEffectiveTo()
-                : LocalDate.of(9999, 12, 31);
-
-        boolean overlaps = ruleRepository.existsOverlappingRule(
-                productId,
-                request.getEffectiveFrom(),
-                proposedTo,
-                excludeRuleId);
-        // existsOverlappingRule now filters isDeleted = false
-        // So soft-deleted rules are completely ignored in overlap check
-        // Previously deleted date ranges are now freely reusable
-
-        if (overlaps) {
-            throw new BusinessValidationException(
-                    "An interest rule already exists for this product that overlaps with "
-                            + request.getEffectiveFrom() + " to "
-                            + (request.getEffectiveTo() != null
-                            ? request.getEffectiveTo() : "open-ended")
-                            + ". Close the existing rule first before adding a new one.");
-        }
     }
 }

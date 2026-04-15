@@ -34,14 +34,11 @@ public class InterestRule {
     @Column(name = "EffectiveTo")
     private LocalDate effectiveTo;
 
-    // ---- NEW FIELDS ----
-
     @Column(name = "IsDeleted", nullable = false)
     @Builder.Default
-    private Boolean isDeleted = false;
-    // Soft delete flag — false by default on creation
+    private boolean isDeleted = false;
+    // primitive boolean — cannot be null
 
     @Column(name = "DeletedAt")
     private LocalDateTime deletedAt;
-    // null = not deleted. Populated when soft delete happens.
 }

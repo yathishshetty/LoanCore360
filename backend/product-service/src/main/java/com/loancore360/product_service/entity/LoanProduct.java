@@ -53,26 +53,21 @@ public class LoanProduct {
     @Builder.Default
     private ProductStatus status = ProductStatus.ACTIVE;
 
-    // ---- NEW FIELDS ----
-
     @Column(name = "IsDeleted", nullable = false)
     @Builder.Default
-    private Boolean isDeleted = false;
-    // Soft delete flag — false by default on creation
+    private boolean isDeleted = false;
+    // primitive boolean — cannot be null — safe for nullable=false and AndIsDeletedFalse queries
 
     @Column(name = "DeletedAt")
     private LocalDateTime deletedAt;
-    // Null = not deleted. Populated when soft delete happens.
 
-    // ---- Relationships ----
-
-    @OneToMany(mappedBy = "loanProduct", cascade = CascadeType.ALL,
-            orphanRemoval = true, fetch = FetchType.LAZY)
+    // CascadeType.ALL and orphanRemoval REMOVED — we use soft delete manually
+    // CascadeType.ALL would physically delete child rows bypassing soft delete logic
+    @OneToMany(mappedBy = "loanProduct", fetch = FetchType.LAZY)
     @Builder.Default
     private List<InterestRule> interestRules = new ArrayList<>();
 
-    @OneToMany(mappedBy = "loanProduct", cascade = CascadeType.ALL,
-            orphanRemoval = true, fetch = FetchType.LAZY)
+    @OneToMany(mappedBy = "loanProduct", fetch = FetchType.LAZY)
     @Builder.Default
     private List<ChargeRule> chargeRules = new ArrayList<>();
 }

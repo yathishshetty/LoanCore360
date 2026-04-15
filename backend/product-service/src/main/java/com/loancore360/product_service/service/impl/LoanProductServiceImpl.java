@@ -8,6 +8,7 @@ import com.loancore360.product_service.entity.LoanProduct;
 import com.loancore360.product_service.enums.*;
 import com.loancore360.product_service.exception.BusinessValidationException;
 import com.loancore360.product_service.exception.ResourceNotFoundException;
+import com.loancore360.product_service.repository.InterestRuleRepository;
 import com.loancore360.product_service.repository.LoanProductRepository;
 import com.loancore360.product_service.service.LoanProductService;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +30,9 @@ import java.util.List;
 public class LoanProductServiceImpl implements LoanProductService {
 
     private final LoanProductRepository productRepository;
+    private final InterestRuleRepository interestRuleRepository;
+    // Used in changeStatus() to verify an active interest rule exists
+    // before allowing INACTIVE → ACTIVE transition
 
     @Override
     @Transactional
@@ -45,7 +49,6 @@ public class LoanProductServiceImpl implements LoanProductService {
                 .maxTenure(request.getMaxTenure())
                 .interestMethod(request.getInterestMethod())
                 .status(ProductStatus.ACTIVE)
-                // isDeleted defaults to false via @Builder.Default — no need to set manually
                 .build();
 
         LoanProduct saved = productRepository.save(product);
@@ -56,8 +59,6 @@ public class LoanProductServiceImpl implements LoanProductService {
     @Override
     public LoanProductResponse getProductById(Long productId) {
         return toResponse(fetchOrThrow(productId), false);
-        // fetchOrThrow now uses findByProductIdAndIsDeletedFalse
-        // soft-deleted product → 404 automatically
     }
 
     @Override
@@ -69,35 +70,30 @@ public class LoanProductServiceImpl implements LoanProductService {
     public Page<LoanProductResponse> getAll(Pageable pageable) {
         return productRepository.findByIsDeletedFalse(pageable)
                 .map(p -> toResponse(p, false));
-        // CHANGED: findByIsDeletedFalse — excludes soft-deleted from list
     }
 
     @Override
     public List<LoanProductResponse> getByCategory(Category category) {
         return productRepository.findByCategoryAndIsDeletedFalse(category).stream()
                 .map(p -> toResponse(p, false)).toList();
-        // CHANGED: uses updated repository method
     }
 
     @Override
     public List<LoanProductResponse> getByStatus(ProductStatus status) {
         return productRepository.findByStatusAndIsDeletedFalse(status).stream()
                 .map(p -> toResponse(p, false)).toList();
-        // CHANGED: uses updated repository method
     }
 
     @Override
     public List<LoanProductResponse> findEligibleProducts(BigDecimal amount, Integer tenureMonths) {
         return productRepository.findEligibleProducts(amount, tenureMonths).stream()
                 .map(p -> toResponse(p, false)).toList();
-        // No change here — @Query already updated with isDeleted = false
     }
 
     @Override
     @Transactional
     public LoanProductResponse update(Long productId, LoanProductRequest request) {
         LoanProduct product = fetchOrThrow(productId);
-        // fetchOrThrow returns 404 for soft-deleted → can't update a deleted product
         validateAmountAndTenure(request);
         ensureNameUnique(request.getName().trim(), productId);
 
@@ -117,9 +113,44 @@ public class LoanProductServiceImpl implements LoanProductService {
     @Transactional
     public LoanProductResponse changeStatus(Long productId, ProductStatus newStatus) {
         LoanProduct product = fetchOrThrow(productId);
-        // fetchOrThrow returns 404 for soft-deleted → can't change status of deleted product
+        ProductStatus currentStatus = product.getStatus();
+
+        // No-op — reject if same status requested
+        if (currentStatus == newStatus) {
+            throw new BusinessValidationException(
+                "Product is already in " + currentStatus + " status.");
+        }
+
+        // RETIRED is terminal — no transitions out
+        if (currentStatus == ProductStatus.RETIRED) {
+            throw new BusinessValidationException(
+                "A RETIRED product cannot be reactivated or changed. " +
+                "Retirement is permanent. Create a new product instead.");
+        }
+
+        // ACTIVE → RETIRED blocked — must go through INACTIVE first
+        if (currentStatus == ProductStatus.ACTIVE && newStatus == ProductStatus.RETIRED) {
+            throw new BusinessValidationException(
+                "Cannot retire an ACTIVE product directly. " +
+                "Set it to INACTIVE first, then RETIRED.");
+        }
+
+        // INACTIVE → ACTIVE requires an active interest rule
+        // A product with no rate cannot accept loan applications
+        if (currentStatus == ProductStatus.INACTIVE && newStatus == ProductStatus.ACTIVE) {
+            boolean hasActiveRule = interestRuleRepository
+                    .findCurrentEffectiveRate(productId)
+                    .isPresent();
+            if (!hasActiveRule) {
+                throw new BusinessValidationException(
+                    "Cannot activate this product. " +
+                    "No active interest rule is configured. " +
+                    "Add an interest rule with a current effectiveFrom date first.");
+            }
+        }
+
         product.setStatus(newStatus);
-        log.info("Changed LoanProduct [id={}] status → {}", productId, newStatus);
+        log.info("Changed LoanProduct [id={}] status: {} → {}", productId, currentStatus, newStatus);
         return toResponse(productRepository.save(product), false);
     }
 
@@ -127,21 +158,16 @@ public class LoanProductServiceImpl implements LoanProductService {
     @Transactional
     public void delete(Long productId) {
         LoanProduct product = fetchOrThrow(productId);
-        // fetchOrThrow already handles: not found → 404
-        // Also handles: already soft-deleted → 404 (treated as not found)
 
         if (ProductStatus.ACTIVE == product.getStatus()) {
             throw new BusinessValidationException(
-                    "Cannot delete an ACTIVE product. Change its status to INACTIVE or RETIRED first.");
+                "Cannot delete an ACTIVE product. " +
+                "Change its status to INACTIVE or RETIRED first.");
         }
 
-        // SOFT DELETE — row stays in DB, just marked as deleted
         product.setIsDeleted(true);
         product.setDeletedAt(LocalDateTime.now());
-
         productRepository.save(product);
-        // save() → UPDATE LoanProduct SET IsDeleted=true, DeletedAt=? WHERE ProductID=?
-        // Row is never physically removed
 
         log.warn("Soft deleted LoanProduct [id={}] at {}", productId, product.getDeletedAt());
     }
@@ -151,10 +177,6 @@ public class LoanProductServiceImpl implements LoanProductService {
     private LoanProduct fetchOrThrow(Long productId) {
         return productRepository.findByProductIdAndIsDeletedFalse(productId)
                 .orElseThrow(() -> ResourceNotFoundException.of("LoanProduct", productId));
-        // CHANGED: uses new repository method
-        // findByProductIdAndIsDeletedFalse → only finds non-deleted products
-        // If soft-deleted or genuinely not found → Optional.empty() → 404
-        // Client cannot distinguish between "never existed" and "soft-deleted" — intentional
     }
 
     private void validateAmountAndTenure(LoanProductRequest request) {
@@ -166,18 +188,15 @@ public class LoanProductServiceImpl implements LoanProductService {
 
     private void ensureNameUnique(String name, Long excludeId) {
         if (!productRepository.existsByNameIgnoreCaseAndIsDeletedFalse(name)) return;
-        // CHANGED: ignores soft-deleted records in name uniqueness check
-        // So soft-deleted "Home Loan" frees up the name for reuse
-
         if (excludeId != null) {
             productRepository.findByProductIdAndIsDeletedFalse(excludeId).ifPresent(existing -> {
                 if (!existing.getName().equalsIgnoreCase(name))
                     throw new BusinessValidationException(
-                            "A loan product named '" + name + "' already exists.");
+                        "A loan product named '" + name + "' already exists.");
             });
         } else {
             throw new BusinessValidationException(
-                    "A loan product named '" + name + "' already exists.");
+                "A loan product named '" + name + "' already exists.");
         }
     }
 
@@ -193,9 +212,6 @@ public class LoanProductServiceImpl implements LoanProductService {
                 .interestMethod(p.getInterestMethod())
                 .status(p.getStatus())
                 .deletedAt(p.getDeletedAt());
-        // ADDED: expose deletedAt in response
-        // null = not deleted, value = when it was soft-deleted
-        // Useful for admin audit screens
 
         if (includeRules) {
             b.interestRules(p.getInterestRules().stream().map(r ->
