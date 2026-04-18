@@ -6,6 +6,7 @@ import com.loan.appraisal_service.enums.Decision;
 import com.loan.appraisal_service.exception.InvalidDecisionException;
 import com.loan.appraisal_service.repository.ApprovalStageRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -21,6 +22,7 @@ public class ApprovalStageService {
         this.approvalStageRepository = approvalStageRepository;
     }
 
+    @Transactional
     public ApprovalResponse recordDecision(ApprovalStage stage) {
         Optional<ApprovalStage> existing = approvalStageRepository
                 .findByApplicationIdAndStageName(stage.getApplicationId(), stage.getStageName());

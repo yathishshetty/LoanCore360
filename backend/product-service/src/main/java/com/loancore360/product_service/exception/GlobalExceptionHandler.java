@@ -45,7 +45,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiResponse<Void>> handleBadJson(HttpMessageNotReadableException ex) {
         String msg = ex.getMessage() != null && ex.getMessage().contains("ChargeMode")
-                ? "Invalid mode value. Accepted: Flat, FloatingRate, Percent"
+                ? "Invalid mode value. Accepted: Flat, Percent"
                 : "Malformed request body: " + ex.getMostSpecificCause().getMessage();
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(msg));
     }
@@ -54,7 +54,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponse<Void>> handleDataIntegrity(DataIntegrityViolationException ex) {
         log.error("Data integrity violation: {}", ex.getMostSpecificCause().getMessage());
         String root = ex.getMostSpecificCause().getMessage();
-        String message = root.contains("uq_chargerule_product_type")
+        String message = root.contains("uq_chargerule_product_type_active")
                 ? "A charge rule of this type already exists for the product."
                 : root.contains("uq_interest_rule_product_from")
                 ? "An interest rule with this effective-from date already exists for the product."

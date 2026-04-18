@@ -9,6 +9,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -22,6 +23,8 @@ public class ChargeRuleController {
 
     /** POST /api/v1/loan-products/{productId}/charge-rules */
     @PostMapping
+    @PreAuthorize("hasRole('BANK_ADMIN')")
+    // WHY: Only Bank Admin configures charges and fees
     public ResponseEntity<ApiResponse<ChargeRuleResponse>> addCharge(
             @PathVariable Long productId,
             @Valid @RequestBody ChargeRuleRequest request) {
@@ -31,6 +34,8 @@ public class ChargeRuleController {
 
     /** GET /api/v1/loan-products/{productId}/charge-rules */
     @GetMapping
+    @PreAuthorize("hasAnyRole('BANK_ADMIN', 'BRANCH_OFFICER', 'CREDIT_APPROVER')")
+    // WHY: All internal staff can view charges
     public ResponseEntity<ApiResponse<List<ChargeRuleResponse>>> getCharges(@PathVariable Long productId) {
         return ResponseEntity.ok(ApiResponse.success(chargeRuleService.getChargesForProduct(productId)));
     }
@@ -40,6 +45,10 @@ public class ChargeRuleController {
      * Fetch the processing fee before disbursement.
      */
     @GetMapping("/by-type")
+    @PreAuthorize("hasAnyRole('BANK_ADMIN', 'BRANCH_OFFICER', " +
+            "'CREDIT_APPROVER', 'DISBURSEMENT_SERVICE')")
+    // WHY: /by-type is also called by Disbursement Service
+    // to get Processing fee before disbursing
     public ResponseEntity<ApiResponse<ChargeRuleResponse>> getByType(
             @PathVariable Long productId,
             @RequestParam ChargeType chargeType) {
@@ -51,6 +60,8 @@ public class ChargeRuleController {
 
     /** PUT /api/v1/loan-products/{productId}/charge-rules/{chargeId} */
     @PutMapping("/{chargeId}")
+    @PreAuthorize("hasRole('BANK_ADMIN')")
+    // WHY: Charge updates are Bank Admin only
     public ResponseEntity<ApiResponse<ChargeRuleResponse>> updateCharge(
             @PathVariable Long productId,
             @PathVariable Long chargeId,
@@ -61,6 +72,7 @@ public class ChargeRuleController {
 
     /** DELETE /api/v1/loan-products/{productId}/charge-rules/{chargeId} */
     @DeleteMapping("/{chargeId}")
+    @PreAuthorize("hasRole('BANK_ADMIN')")
     public ResponseEntity<ApiResponse<Void>> deleteCharge(
             @PathVariable Long productId,
             @PathVariable Long chargeId) {

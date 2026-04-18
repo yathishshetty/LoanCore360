@@ -21,5 +21,5 @@ public class ChargeRuleRequest {
     private BigDecimal amount;
 
     @NotNull(message = "Mode is required")
-    private ChargeMode mode;         // Flat | FloatingRate | Percent
+    private ChargeMode mode;         // Flat  | Percent
 }

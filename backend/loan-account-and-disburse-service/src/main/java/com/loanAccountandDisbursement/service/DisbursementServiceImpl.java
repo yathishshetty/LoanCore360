@@ -2,8 +2,8 @@ package com.loanAccountandDisbursement.service;
 
 import com.loanAccountandDisbursement.dto.DisbursementDTO;
 import com.loanAccountandDisbursement.entity.Disbursement;
-import com.loanAccountandDisbursement.entity.DisbursementMode;
-import com.loanAccountandDisbursement.entity.DisbursementStatus;
+import com.loanAccountandDisbursement.enums.DisbursementMode;
+import com.loanAccountandDisbursement.enums.DisbursementStatus;
 import com.loanAccountandDisbursement.entity.LoanAccount;
 import com.loanAccountandDisbursement.exception.ResourceNotFoundException;
 import com.loanAccountandDisbursement.repository.DisbursementRepository;

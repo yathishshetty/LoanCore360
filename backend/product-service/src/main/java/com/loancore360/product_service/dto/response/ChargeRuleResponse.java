@@ -6,15 +6,17 @@ import lombok.Builder;
 import lombok.Getter;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 @Getter
 @Builder
 public class ChargeRuleResponse {
-    private Long       chargeId;
-    private Long       productId;
-    private ChargeType chargeType;
-    private BigDecimal amount;
-    private ChargeMode mode;
-    /** Human-readable label, e.g. "Floating Rate" instead of enum name "FloatingRate" */
-    private String     modeLabel;
+    private Long          chargeId;
+    private Long          productId;
+    private ChargeType    chargeType;
+    private BigDecimal    amount;
+    private ChargeMode    mode;
+    private String        modeLabel;
+    private LocalDateTime deletedAt;
+    // ADDED: null for active charges, populated when soft-deleted
 }

@@ -1,10 +1,9 @@
 package com.loanAccountandDisbursement.service;
 
-import com.loanAccountandDisbursement.dto.DisbursementDTO;
 import com.loanAccountandDisbursement.dto.LoanAccountDTO;
 import com.loanAccountandDisbursement.entity.*;
+import com.loanAccountandDisbursement.enums.LoanStatus;
 import com.loanAccountandDisbursement.exception.ResourceNotFoundException;
-import com.loanAccountandDisbursement.repository.DisbursementRepository;
 import com.loanAccountandDisbursement.repository.LoanAccountRepository;
 import org.springframework.stereotype.Service;
 

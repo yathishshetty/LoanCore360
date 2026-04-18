@@ -1,6 +1,7 @@
 package com.loanAccountandDisbursement.entity;
 
 
+import com.loanAccountandDisbursement.enums.LoanStatus;
 import jakarta.persistence.*;
 import lombok.Data;
 import lombok.NoArgsConstructor;
