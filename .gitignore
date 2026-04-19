@@ -35,8 +35,3 @@ HELP.md
 # ── Maven unresolved placeholder folders ──
 **/${project.build.directory}/
 
-
-# ── Only gl-ledger-service is relevant on this branch ──
-backend/identity-service/
-backend/api-gateway/
-backend/eureka-server/
