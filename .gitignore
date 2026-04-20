@@ -1,12 +1,37 @@
-# IntelliJ
+# ── Maven ──
+**/target/
+.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+HELP.md
+
+# ── IntelliJ IDEA ──
 .idea/
 *.iml
+*.iws
+*.ipr
 
-# Maven
-target/
+# ── Spring Tools Suite ──
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
 
-# Node
-node_modules/
+# ── VS Code ──
+.vscode/
 
-# Environment
+# ── Secrets / Local Configs ──
+**/application-local.properties
+**/application-dev.properties
+**/application-prod.properties
 .env
+.env.*
+!**/.env.example
+!**/application-example.properties
+
+# ── Maven unresolved placeholder folders ──
+**/${project.build.directory}/
+

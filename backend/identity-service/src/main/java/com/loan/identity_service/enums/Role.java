@@ -1,4 +1,4 @@
-package com.loan.identity_service.entity;
+package com.loan.identity_service.enums;
 
 public enum Role {
     CUSTOMER,
@@ -8,3 +8,4 @@ public enum Role {
     COLLECTIONS,
     ADMIN
 }
+
