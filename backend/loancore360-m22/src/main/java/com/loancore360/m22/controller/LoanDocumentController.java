@@ -24,6 +24,8 @@ public class LoanDocumentController {
 
     private final LoanDocumentService documentService;
 
+    // ─── APPLICATION-SCOPED ENDPOINTS (/api/v1/applications/{appId}/documents) ─
+
     @PostMapping("/api/v1/applications/{applicationId}/documents")
     @Operation(summary = "Upload a document for a loan application", description = "Multipart upload. Specify documentType as a query parameter.")
     public ResponseEntity<ApiResponse<LoanDocumentResponse>> uploadDocument(
@@ -96,6 +98,8 @@ public class LoanDocumentController {
             @PathVariable Long applicationId) {
         return ResponseEntity.ok(ApiResponse.ok(documentService.getPendingDocuments(applicationId)));
     }
+
+    // ─── GLOBAL DOCUMENT ENDPOINTS (/api/v1/documents) ────────────────────────
 
     @GetMapping("/api/v1/documents")
     @Operation(summary = "[Admin] Get all documents across all applications")

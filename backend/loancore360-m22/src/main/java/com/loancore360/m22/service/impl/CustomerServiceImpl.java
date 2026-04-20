@@ -9,6 +9,8 @@ import com.loancore360.m22.exception.ResourceNotFoundException;
 import com.loancore360.m22.repository.CustomerRepository;
 import com.loancore360.m22.repository.LoanApplicationRepository;
 import com.loancore360.m22.service.CustomerService;
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
+import io.github.resilience4j.retry.annotation.Retry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -24,11 +26,14 @@ import java.util.stream.Collectors;
 @Slf4j
 public class CustomerServiceImpl implements CustomerService {
 
+    private static final String SERVICE_NAME = "customerService";
+
     private final CustomerRepository customerRepository;
     private final LoanApplicationRepository loanApplicationRepository;
 
     @Override
     @Transactional
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "createCustomerFallback")
     public CustomerResponse createCustomer(CustomerRequest request) {
         if (customerRepository.existsByContactInfo(request.contactInfo())) {
             throw new BusinessException("A customer with contact info '" + request.contactInfo() + "' already exists");
@@ -47,40 +52,54 @@ public class CustomerServiceImpl implements CustomerService {
     }
 
     @Override
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "getAllCustomersFallback")
+    @Retry(name = SERVICE_NAME)
     public List<CustomerResponse> getAllCustomers() {
         return customerRepository.findAll().stream().map(this::toResponse).collect(Collectors.toList());
     }
 
     @Override
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "getCustomerByIdFallback")
+    @Retry(name = SERVICE_NAME)
     public CustomerResponse getCustomerById(Long id) {
         return toResponse(findById(id));
     }
 
     @Override
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "getCustomerByContactInfoFallback")
+    @Retry(name = SERVICE_NAME)
     public CustomerResponse getCustomerByContactInfo(String contactInfo) {
         return toResponse(customerRepository.findByContactInfo(contactInfo)
                 .orElseThrow(() -> new ResourceNotFoundException("Customer not found with contact: " + contactInfo)));
     }
 
     @Override
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "searchCustomersByNameFallback")
+    @Retry(name = SERVICE_NAME)
     public List<CustomerResponse> searchCustomersByName(String name) {
         return customerRepository.findByNameContainingIgnoreCase(name).stream()
                 .map(this::toResponse).collect(Collectors.toList());
     }
 
     @Override
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "getCustomersBySegmentFallback")
+    @Retry(name = SERVICE_NAME)
     public List<CustomerResponse> getCustomersBySegment(CustomerSegment segment) {
         return customerRepository.findBySegment(segment).stream()
                 .map(this::toResponse).collect(Collectors.toList());
     }
 
     @Override
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "getCustomersByKYCStatusFallback")
+    @Retry(name = SERVICE_NAME)
     public List<CustomerResponse> getCustomersByKYCStatus(KYCStatus kycStatus) {
         return customerRepository.findByKycStatus(kycStatus).stream()
                 .map(this::toResponse).collect(Collectors.toList());
     }
 
     @Override
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "getCustomersByStatusFallback")
+    @Retry(name = SERVICE_NAME)
     public List<CustomerResponse> getCustomersByStatus(CustomerStatus status) {
         return customerRepository.findByCustomerStatus(status).stream()
                 .map(this::toResponse).collect(Collectors.toList());
@@ -88,6 +107,7 @@ public class CustomerServiceImpl implements CustomerService {
 
     @Override
     @Transactional
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "updateCustomerFallback")
     public CustomerResponse updateCustomer(Long id, CustomerRequest request) {
         Customer customer = findById(id);
         if (!customer.getContactInfo().equals(request.contactInfo())
@@ -104,6 +124,7 @@ public class CustomerServiceImpl implements CustomerService {
 
     @Override
     @Transactional
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "updateKYCStatusFallback")
     public CustomerResponse updateKYCStatus(Long id, KYCUpdateRequest request) {
         Customer customer = findById(id);
         customer.setKycStatus(request.kycStatus());
@@ -113,6 +134,7 @@ public class CustomerServiceImpl implements CustomerService {
 
     @Override
     @Transactional
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "updateCustomerStatusFallback")
     public CustomerResponse updateCustomerStatus(Long id, CustomerStatus status) {
         Customer customer = findById(id);
         customer.setCustomerStatus(status);
@@ -122,6 +144,7 @@ public class CustomerServiceImpl implements CustomerService {
 
     @Override
     @Transactional
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "deleteCustomerFallback")
     public void deleteCustomer(Long id) {
         Customer customer = findById(id);
         long appCount = loanApplicationRepository.countByCustomerId(id);
@@ -133,6 +156,8 @@ public class CustomerServiceImpl implements CustomerService {
     }
 
     @Override
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "getApplicationsByCustomerFallback")
+    @Retry(name = SERVICE_NAME)
     public List<LoanApplicationResponse> getApplicationsByCustomer(Long customerId) {
         findById(customerId);
         return loanApplicationRepository.findByCustomerOrderByDateDesc(customerId).stream()
@@ -153,6 +178,8 @@ public class CustomerServiceImpl implements CustomerService {
     }
 
     @Override
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "checkCustomerEligibilityFallback")
+    @Retry(name = SERVICE_NAME)
     public EligibilityResponse checkCustomerEligibility(Long customerId) {
         Customer customer = findById(customerId);
         List<String> failures = new ArrayList<>();
@@ -180,11 +207,15 @@ public class CustomerServiceImpl implements CustomerService {
     }
 
     @Override
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "countCustomersFallback")
+    @Retry(name = SERVICE_NAME)
     public long countCustomers() {
         return customerRepository.count();
     }
 
     @Override
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "getCustomerStatisticsFallback")
+    @Retry(name = SERVICE_NAME)
     public Map<String, Object> getCustomerStatistics() {
         Map<String, Object> stats = new LinkedHashMap<>();
         stats.put("totalCustomers", customerRepository.count());
@@ -217,5 +248,87 @@ public class CustomerServiceImpl implements CustomerService {
                 c.getCustomerStatus().name(),
                 appCount
         );
+    }
+
+    // ─── CIRCUIT BREAKER FALLBACK METHODS ────────────────────────────────────
+
+    private CustomerResponse createCustomerFallback(CustomerRequest request, Throwable t) {
+        log.error("Circuit breaker triggered for createCustomer: {}", t.getMessage());
+        throw new BusinessException("Customer service is temporarily unavailable. Please try again later.");
+    }
+
+    private List<CustomerResponse> getAllCustomersFallback(Throwable t) {
+        log.error("Circuit breaker triggered for getAllCustomers: {}", t.getMessage());
+        return Collections.emptyList();
+    }
+
+    private CustomerResponse getCustomerByIdFallback(Long id, Throwable t) {
+        log.error("Circuit breaker triggered for getCustomerById [{}]: {}", id, t.getMessage());
+        throw new BusinessException("Customer service is temporarily unavailable. Please try again later.");
+    }
+
+    private CustomerResponse getCustomerByContactInfoFallback(String contactInfo, Throwable t) {
+        log.error("Circuit breaker triggered for getCustomerByContactInfo [{}]: {}", contactInfo, t.getMessage());
+        throw new BusinessException("Customer service is temporarily unavailable. Please try again later.");
+    }
+
+    private List<CustomerResponse> searchCustomersByNameFallback(String name, Throwable t) {
+        log.error("Circuit breaker triggered for searchCustomersByName [{}]: {}", name, t.getMessage());
+        return Collections.emptyList();
+    }
+
+    private List<CustomerResponse> getCustomersBySegmentFallback(CustomerSegment segment, Throwable t) {
+        log.error("Circuit breaker triggered for getCustomersBySegment [{}]: {}", segment, t.getMessage());
+        return Collections.emptyList();
+    }
+
+    private List<CustomerResponse> getCustomersByKYCStatusFallback(KYCStatus kycStatus, Throwable t) {
+        log.error("Circuit breaker triggered for getCustomersByKYCStatus [{}]: {}", kycStatus, t.getMessage());
+        return Collections.emptyList();
+    }
+
+    private List<CustomerResponse> getCustomersByStatusFallback(CustomerStatus status, Throwable t) {
+        log.error("Circuit breaker triggered for getCustomersByStatus [{}]: {}", status, t.getMessage());
+        return Collections.emptyList();
+    }
+
+    private CustomerResponse updateCustomerFallback(Long id, CustomerRequest request, Throwable t) {
+        log.error("Circuit breaker triggered for updateCustomer [{}]: {}", id, t.getMessage());
+        throw new BusinessException("Customer service is temporarily unavailable. Please try again later.");
+    }
+
+    private CustomerResponse updateKYCStatusFallback(Long id, KYCUpdateRequest request, Throwable t) {
+        log.error("Circuit breaker triggered for updateKYCStatus [{}]: {}", id, t.getMessage());
+        throw new BusinessException("Customer service is temporarily unavailable. Please try again later.");
+    }
+
+    private CustomerResponse updateCustomerStatusFallback(Long id, CustomerStatus status, Throwable t) {
+        log.error("Circuit breaker triggered for updateCustomerStatus [{}]: {}", id, t.getMessage());
+        throw new BusinessException("Customer service is temporarily unavailable. Please try again later.");
+    }
+
+    private void deleteCustomerFallback(Long id, Throwable t) {
+        log.error("Circuit breaker triggered for deleteCustomer [{}]: {}", id, t.getMessage());
+        throw new BusinessException("Customer service is temporarily unavailable. Please try again later.");
+    }
+
+    private List<LoanApplicationResponse> getApplicationsByCustomerFallback(Long customerId, Throwable t) {
+        log.error("Circuit breaker triggered for getApplicationsByCustomer [{}]: {}", customerId, t.getMessage());
+        return Collections.emptyList();
+    }
+
+    private EligibilityResponse checkCustomerEligibilityFallback(Long customerId, Throwable t) {
+        log.error("Circuit breaker triggered for checkCustomerEligibility [{}]: {}", customerId, t.getMessage());
+        throw new BusinessException("Eligibility check is temporarily unavailable. Please try again later.");
+    }
+
+    private long countCustomersFallback(Throwable t) {
+        log.error("Circuit breaker triggered for countCustomers: {}", t.getMessage());
+        return -1L;
+    }
+
+    private Map<String, Object> getCustomerStatisticsFallback(Throwable t) {
+        log.error("Circuit breaker triggered for getCustomerStatistics: {}", t.getMessage());
+        return Map.of("error", "Statistics temporarily unavailable");
     }
 }

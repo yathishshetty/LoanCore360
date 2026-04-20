@@ -30,6 +30,8 @@ public class CustomerController {
 
     private final CustomerService customerService;
 
+    // ─── CREATE ──────────────────────────────────────────────────────────────
+
     @PostMapping
     @Operation(summary = "Create a new customer", description = "Registers a new customer. Contact info must be unique.")
     public ResponseEntity<ApiResponse<CustomerResponse>> createCustomer(
@@ -37,6 +39,8 @@ public class CustomerController {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.created("Customer created successfully", customerService.createCustomer(request)));
     }
+
+    // ─── READ ─────────────────────────────────────────────────────────────────
 
     @GetMapping
     @Operation(summary = "Get all customers", description = "Returns the full list of customers.")
@@ -98,6 +102,8 @@ public class CustomerController {
         return ResponseEntity.ok(ApiResponse.ok(customerService.getCustomerStatistics()));
     }
 
+    // ─── UPDATE ───────────────────────────────────────────────────────────────
+
     @PutMapping("/{id}")
     @Operation(summary = "Full update of customer", description = "Replaces all customer fields. Contact info must remain unique.")
     public ResponseEntity<ApiResponse<CustomerResponse>> updateCustomer(
@@ -122,6 +128,8 @@ public class CustomerController {
         return ResponseEntity.ok(ApiResponse.ok("Customer status updated", customerService.updateCustomerStatus(id, status)));
     }
 
+    // ─── DELETE ───────────────────────────────────────────────────────────────
+
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete a customer", description = "Deletes a customer. Fails if any loan applications exist.")
     public ResponseEntity<ApiResponse<Void>> deleteCustomer(
@@ -129,6 +137,8 @@ public class CustomerController {
         customerService.deleteCustomer(id);
         return ResponseEntity.ok(ApiResponse.ok("Customer deleted successfully", null));
     }
+
+    // ─── RELATED RESOURCES ────────────────────────────────────────────────────
 
     @GetMapping("/{id}/applications")
     @Operation(summary = "Get all loan applications for a customer")

@@ -32,6 +32,8 @@ public class LoanApplicationController {
 
     private final LoanApplicationService applicationService;
 
+    // ─── CREATE ──────────────────────────────────────────────────────────────
+
     @PostMapping
     @Operation(summary = "Create a new loan application", description = "Creates a loan application in DRAFT status. Customer must be ACTIVE.")
     public ResponseEntity<ApiResponse<LoanApplicationResponse>> createApplication(
@@ -39,6 +41,8 @@ public class LoanApplicationController {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.created("Application created in DRAFT status", applicationService.createApplication(request)));
     }
+
+    // ─── READ ─────────────────────────────────────────────────────────────────
 
     @GetMapping
     @Operation(summary = "Get all loan applications")
@@ -110,6 +114,8 @@ public class LoanApplicationController {
         return ResponseEntity.ok(ApiResponse.ok(applicationService.checkEligibility(id)));
     }
 
+    // ─── UPDATE ───────────────────────────────────────────────────────────────
+
     @PutMapping("/{id}")
     @Operation(summary = "Update application fields", description = "Only allowed when status is DRAFT. Can update product, amount, tenure, remarks.")
     public ResponseEntity<ApiResponse<LoanApplicationResponse>> updateApplication(
@@ -140,6 +146,8 @@ public class LoanApplicationController {
             @RequestParam String remarks) {
         return ResponseEntity.ok(ApiResponse.ok("Remarks updated", applicationService.updateRemarks(id, remarks)));
     }
+
+    // ─── DELETE ───────────────────────────────────────────────────────────────
 
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete a loan application", description = "Only DRAFT applications can be deleted.")

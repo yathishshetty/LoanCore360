@@ -30,11 +30,15 @@ public class LoanDocument {
     @Column(nullable = false)
     private DocumentType documentType;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 512)
     private String fileUri;
 
+    @Column(length = 255)
     private String originalFileName;
+
+    @Column(length = 100)
     private String contentType;
+
     private Long fileSize;
 
     @Column(nullable = false)
