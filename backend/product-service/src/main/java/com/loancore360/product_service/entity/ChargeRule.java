@@ -13,10 +13,6 @@ import java.time.LocalDateTime;
         uniqueConstraints = @UniqueConstraint(
                 name = "uq_chargerule_product_type_active",
                 columnNames = {"ProductID", "ChargeType", "IsDeleted"}))
-// CHANGED: constraint name updated + IsDeleted added to columns
-// WHY: Without IsDeleted in constraint, soft-deleted rows block
-// re-adding the same charge type for the same product
-
 @Getter
 @Setter
 @NoArgsConstructor
@@ -44,14 +40,11 @@ public class ChargeRule {
     @Column(name = "Mode", nullable = false, length = 20)
     private ChargeMode mode;
 
-    // ---- NEW FIELDS ----
-
     @Column(name = "IsDeleted", nullable = false)
     @Builder.Default
-    private Boolean isDeleted = false;
-    // Soft delete flag — false by default on creation
+    private boolean isDeleted = false;
+    // primitive boolean — cannot be null
 
     @Column(name = "DeletedAt")
     private LocalDateTime deletedAt;
-    // null = not deleted. Populated when soft delete happens.
 }
