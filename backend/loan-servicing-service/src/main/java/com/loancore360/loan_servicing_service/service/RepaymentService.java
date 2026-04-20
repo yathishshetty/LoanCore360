@@ -39,8 +39,8 @@ public class RepaymentService {
                 .mode(request.getMode())
                 .component(request.getComponent())
                 .status(RepaymentStatus.SUCCESS)
-//                .referenceNo(request.getReferenceNo())
-//                .remarks(request.getRemarks())
+                .referenceNo(request.getReferenceNo())
+                .remarks(request.getRemarks())
                 .build();
 
         Repayment saved = repaymentRepository.save(repayment);
@@ -115,10 +115,10 @@ public class RepaymentService {
                 .mode(repayment.getMode())
                 .component(repayment.getComponent())
                 .status(repayment.getStatus())
-//                .referenceNo(repayment.getReferenceNo())
-//                .remarks(repayment.getRemarks())
-//                .createdAt(repayment.getCreatedAt())
-//                .updatedAt(repayment.getUpdatedAt())
+                .referenceNo(repayment.getReferenceNo())
+                .remarks(repayment.getRemarks())
+                .createdAt(repayment.getCreatedAt())
+                .updatedAt(repayment.getUpdatedAt())
                 .build();
     }
 }
