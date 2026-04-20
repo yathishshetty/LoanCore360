@@ -6,9 +6,9 @@ spring:
     name: loancore360-m22
 
   datasource:
-    url: jdbc:mysql://localhost:3306/loancore360_m22?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
-    username: root
-    password: root
+    url: jdbc:mysql://localhost:3306/${DB_NAME}?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   jpa:
@@ -26,6 +26,8 @@ spring:
       max-file-size: 10MB
       max-request-size: 20MB
 
+  profiles:
+    active: local
 # ──────────────────────────────────────────────
 # Eureka Client Configuration
 # ──────────────────────────────────────────────
