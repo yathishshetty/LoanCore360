@@ -165,7 +165,7 @@ public class LoanProductServiceImpl implements LoanProductService {
                 "Change its status to INACTIVE or RETIRED first.");
         }
 
-        product.setIsDeleted(true);
+        product.setDeleted(true);
         product.setDeletedAt(LocalDateTime.now());
         productRepository.save(product);
 

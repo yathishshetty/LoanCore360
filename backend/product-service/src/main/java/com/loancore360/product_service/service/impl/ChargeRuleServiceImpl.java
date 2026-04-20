@@ -99,7 +99,7 @@ public class ChargeRuleServiceImpl implements ChargeRuleService {
     public void deleteCharge(Long productId, Long chargeId) {
         ChargeRule charge = fetchChargeOrThrow(productId, chargeId);
 
-        charge.setIsDeleted(true);
+        charge.setDeleted(true);
         charge.setDeletedAt(LocalDateTime.now());
         chargeRepository.save(charge);
 
