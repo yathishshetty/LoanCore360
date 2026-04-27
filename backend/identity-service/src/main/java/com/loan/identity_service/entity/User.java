@@ -1,6 +1,7 @@
 package com.loan.identity_service.entity;
 
 
+import com.loan.identity_service.enums.Role;
 import jakarta.persistence.*;
 
 @Entity
