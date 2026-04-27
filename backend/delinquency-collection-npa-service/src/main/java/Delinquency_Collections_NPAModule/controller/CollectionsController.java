@@ -1,0 +1,42 @@
+package Delinquency_Collections_NPAModule.controller;
+
+import Delinquency_Collections_NPAModule.dto.DelinquencyResponseDTO;
+import Delinquency_Collections_NPAModule.dto.CollectionActionRequest;
+import Delinquency_Collections_NPAModule.entity.CollectionAction;
+import Delinquency_Collections_NPAModule.service.CollectionsService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/collections")
+public class CollectionsController {
+
+    @Autowired
+    private CollectionsService collectionsService;
+
+    // Sync Bucket Status
+    @PostMapping("/sync-status/{loanId}")
+    public ResponseEntity<DelinquencyResponseDTO> syncStatus(
+            @PathVariable Long loanId,
+            @RequestParam Integer dpd) {
+
+        DelinquencyResponseDTO response = collectionsService.updateBucketMovement(loanId, dpd);
+        return ResponseEntity.ok(response);
+    }
+
+    // Log Collection Action - FIXED: Now uses CollectionActionRequest DTO
+    @PostMapping("/actions")
+    public ResponseEntity<String> logAction(@RequestBody CollectionActionRequest request) {
+        String result = collectionsService.saveAction(request);
+        return ResponseEntity.ok(result);
+    }
+
+    @GetMapping("/history/{loanId}")
+    public ResponseEntity<List<CollectionAction>> getHistory(@PathVariable Long loanId) {
+        List<CollectionAction> history = collectionsService.getHistory(loanId);
+        return ResponseEntity.ok(history);
+    }
+}
