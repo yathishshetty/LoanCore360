@@ -1,6 +1,6 @@
 package com.loancore360.analytics.service.impl;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.loancore360.analytics.dto.request.ReportRequestDto;
 import com.loancore360.analytics.dto.response.LoanReportDto;
 import com.loancore360.analytics.entity.LoanReport;
