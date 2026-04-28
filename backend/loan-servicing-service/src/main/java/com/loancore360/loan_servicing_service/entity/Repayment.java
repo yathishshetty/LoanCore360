@@ -50,17 +50,17 @@ public class Repayment {
     @Builder.Default
     private RepaymentStatus status = RepaymentStatus.PENDING;
 
-    @Column(name = "reference_no", length = 100)
-    private String referenceNo;
+//    @Column(name = "reference_no", length = 100)
+//    private String referenceNo;
 
-    @Column(name = "remarks", length = 500)
-    private String remarks;
+//    @Column(name = "remarks", length = 500)
+//    private String remarks;
 
-    @CreationTimestamp
-    @Column(name = "created_at", updatable = false)
-    private LocalDateTime createdAt;
-
-    @UpdateTimestamp
-    @Column(name = "updated_at")
-    private LocalDateTime updatedAt;
+//    @CreationTimestamp
+//    @Column(name = "created_at", updatable = false)
+//    private LocalDateTime createdAt;
+//
+//    @UpdateTimestamp
+//    @Column(name = "updated_at")
+//    private LocalDateTime updatedAt;
 }
