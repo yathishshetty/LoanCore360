@@ -14,7 +14,7 @@ public enum ChargeMode {
     Flat,
 
     @JsonProperty("PERCENT")
-    Percent;
+    Percent
 
 
 

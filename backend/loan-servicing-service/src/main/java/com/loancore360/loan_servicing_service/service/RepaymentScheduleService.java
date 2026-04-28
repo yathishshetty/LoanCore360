@@ -148,8 +148,8 @@ public class RepaymentScheduleService {
                 .interestDue(schedule.getInterestDue())
                 .totalDue(schedule.getTotalDue())
                 .status(schedule.getStatus())
-                .createdAt(schedule.getCreatedAt())
-                .updatedAt(schedule.getUpdatedAt())
+//                .createdAt(schedule.getCreatedAt())
+//                .updatedAt(schedule.getUpdatedAt())
                 .build();
     }
 }

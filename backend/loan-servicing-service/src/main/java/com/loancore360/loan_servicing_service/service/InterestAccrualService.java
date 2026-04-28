@@ -79,8 +79,8 @@ public class InterestAccrualService {
                 .periodEnd(accrual.getPeriodEnd())
                 .interestAmount(accrual.getInterestAmount())
                 .postedDate(accrual.getPostedDate())
-                .createdAt(accrual.getCreatedAt())
-                .updatedAt(accrual.getUpdatedAt())
+//                .createdAt(accrual.getCreatedAt())
+//                .updatedAt(accrual.getUpdatedAt())
                 .build();
     }
 }

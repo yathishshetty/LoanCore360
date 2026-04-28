@@ -1,21 +1,12 @@
 server:
-  port: 8089
+  port: 8090
 
 spring:
   application:
     name: loancore360-analytics
-  datasource:
-    url: jdbc:mysql://localhost:3306/Loan360?createDatabaseIfNotExists=true
-    username: root
-    password: SQL@123PPa
-  jpa:
-    hibernate:
-      ddl-auto: validate
-    show-sql: true
-    properties:
-      hibernate:
-        dialect: org.hibernate.dialect.MySQLDialect
-        format_sql: true
+
+  profiles:
+    active: local
 
   servlet:
     multipart:
@@ -23,6 +14,23 @@ spring:
       max-file-size: 10MB
       max-request-size: 20MB
 
+  datasource:
+    url: jdbc:mysql://localhost:3306/${DB_NAME}?useSSL=false&allowPublicKeyRetrieval=true
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.MySQLDialect
+  http:
+    converters:
+      preferred-json-mapper: jackson2
 springdoc:
   api-docs:
     path: /api-docs
@@ -35,6 +43,8 @@ springdoc:
 logging:
   level:
     com.loancore360: DEBUG
+    org.hibernate.SQL: DEBUG
+    org.hibernate.type.descriptor.sql.BasicBinder: TRACE
 
 eureka:
   client:
@@ -43,14 +53,10 @@ eureka:
   instance:
     prefer-ip-address: true
 
-jwt:
-  secret: loancore_secret_key_must_be_at_least_32_characters_long
-
 management:
   endpoints:
     web:
       exposure:
         include: health,info
   endpoint:
-    health:
-      show-details: always
+    health:show-details: always
