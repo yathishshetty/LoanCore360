@@ -11,4 +11,15 @@ node_modules/
 # Environment
 .env
 
+# ── Secrets / Local Configs ──
+**/application-local.properties
+**/application-dev.properties
+**/application-prod.properties
 **/application-local.yml
+**/application-dev.yml
+**/application-prod.yml
+.env
+.env.*
+!**/.env.example
+!**/application-example.properties
+**/${project.build.directory}

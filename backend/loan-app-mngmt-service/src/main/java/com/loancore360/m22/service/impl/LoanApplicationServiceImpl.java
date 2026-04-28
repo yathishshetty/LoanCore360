@@ -1,0 +1,386 @@
+package com.loancore360.m22.service.impl;
+
+import com.loancore360.m22.constant.*;
+import com.loancore360.m22.dto.request.*;
+import com.loancore360.m22.dto.response.*;
+import com.loancore360.m22.entity.Customer;
+import com.loancore360.m22.entity.LoanApplication;
+import com.loancore360.m22.exception.BusinessException;
+import com.loancore360.m22.exception.ResourceNotFoundException;
+import com.loancore360.m22.repository.CustomerRepository;
+import com.loancore360.m22.repository.LoanApplicationRepository;
+import com.loancore360.m22.repository.LoanDocumentRepository;
+import com.loancore360.m22.service.LoanApplicationService;
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
+import io.github.resilience4j.retry.annotation.Retry;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.Period;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class LoanApplicationServiceImpl implements LoanApplicationService {
+
+    private static final String SERVICE_NAME = "loanApplicationService";
+
+    private final LoanApplicationRepository applicationRepository;
+    private final CustomerRepository customerRepository;
+    private final LoanDocumentRepository documentRepository;
+
+    @Override
+    @Transactional
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "createApplicationFallback")
+    public LoanApplicationResponse createApplication(LoanApplicationRequest request) {
+        Customer customer = customerRepository.findById(request.customerId())
+                .orElseThrow(() -> new ResourceNotFoundException("Customer not found: " + request.customerId()));
+
+        if (customer.getCustomerStatus() == CustomerStatus.BLACKLISTED) {
+            throw new BusinessException("Blacklisted customer cannot apply for loans");
+        }
+        if (customer.getCustomerStatus() == CustomerStatus.CLOSED) {
+            throw new BusinessException("Closed customer account cannot apply for loans");
+        }
+
+        LoanApplication app = LoanApplication.builder()
+                .customer(customer)
+                .productId(request.productId())
+                .requestedAmount(request.requestedAmount())
+                .tenureMonths(request.tenureMonths())
+                .applicationDate(LocalDateTime.now())
+                .status(LoanApplicationStatus.DRAFT)
+                .remarks(request.remarks())
+                .build();
+
+        LoanApplication saved = applicationRepository.save(app);
+        log.info("Created loan application {} for customer {}", saved.getApplicationId(), request.customerId());
+        return toResponse(saved);
+    }
+
+    @Override
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "getAllApplicationsFallback")
+    @Retry(name = SERVICE_NAME)
+    public List<LoanApplicationResponse> getAllApplications() {
+        return applicationRepository.findAll().stream().map(this::toResponse).collect(Collectors.toList());
+    }
+
+    @Override
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "getApplicationByIdFallback")
+    @Retry(name = SERVICE_NAME)
+    public LoanApplicationResponse getApplicationById(Long id) {
+        return toResponse(findById(id));
+    }
+
+    @Override
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "getApplicationsByCustomerFallback")
+    @Retry(name = SERVICE_NAME)
+    public List<LoanApplicationResponse> getApplicationsByCustomer(Long customerId) {
+        customerRepository.findById(customerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Customer not found: " + customerId));
+        return applicationRepository.findByCustomerOrderByDateDesc(customerId).stream()
+                .map(this::toResponse).collect(Collectors.toList());
+    }
+
+    @Override
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "getApplicationsByStatusFallback")
+    @Retry(name = SERVICE_NAME)
+    public List<LoanApplicationResponse> getApplicationsByStatus(LoanApplicationStatus status) {
+        return applicationRepository.findByStatus(status).stream()
+                .map(this::toResponse).collect(Collectors.toList());
+    }
+
+    @Override
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "getApplicationsByProductFallback")
+    @Retry(name = SERVICE_NAME)
+    public List<LoanApplicationResponse> getApplicationsByProduct(Long productId) {
+        return applicationRepository.findByProductId(productId).stream()
+                .map(this::toResponse).collect(Collectors.toList());
+    }
+
+    @Override
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "getApplicationsByDateRangeFallback")
+    @Retry(name = SERVICE_NAME)
+    public List<LoanApplicationResponse> getApplicationsByDateRange(LocalDate from, LocalDate to) {
+        if (from.isAfter(to)) {
+            throw new BusinessException("'from' date must not be after 'to' date");
+        }
+        return applicationRepository.findByApplicationDateBetween(
+                        from.atStartOfDay(), to.atTime(LocalTime.MAX))
+                .stream().map(this::toResponse).collect(Collectors.toList());
+    }
+
+    @Override
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "getApplicationsByAmountRangeFallback")
+    @Retry(name = SERVICE_NAME)
+    public List<LoanApplicationResponse> getApplicationsByAmountRange(BigDecimal min, BigDecimal max) {
+        if (min.compareTo(max) > 0) {
+            throw new BusinessException("min amount must not exceed max amount");
+        }
+        return applicationRepository.findByRequestedAmountBetween(min, max).stream()
+                .map(this::toResponse).collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "updateApplicationFallback")
+    public LoanApplicationResponse updateApplication(Long id, LoanApplicationUpdateRequest request) {
+        LoanApplication app = findById(id);
+        if (app.getStatus() != LoanApplicationStatus.DRAFT) {
+            throw new BusinessException("Only DRAFT applications can be updated. Current status: " + app.getStatus());
+        }
+        if (request.productId() != null) app.setProductId(request.productId());
+        if (request.requestedAmount() != null) app.setRequestedAmount(request.requestedAmount());
+        if (request.tenureMonths() != null) app.setTenureMonths(request.tenureMonths());
+        if (request.remarks() != null) app.setRemarks(request.remarks());
+        return toResponse(applicationRepository.save(app));
+    }
+
+    @Override
+    @Transactional
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "submitApplicationFallback")
+    public LoanApplicationResponse submitApplication(Long id) {
+        LoanApplication app = findById(id);
+        if (app.getStatus() != LoanApplicationStatus.DRAFT) {
+            throw new BusinessException("Only DRAFT applications can be submitted. Current status: " + app.getStatus());
+        }
+        app.setStatus(LoanApplicationStatus.SUBMITTED);
+        log.info("Application {} submitted", id);
+        return toResponse(applicationRepository.save(app));
+    }
+
+    @Override
+    @Transactional
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "updateApplicationStatusFallback")
+    public LoanApplicationResponse updateApplicationStatus(Long id, StatusUpdateRequest request) {
+        LoanApplication app = findById(id);
+        LoanApplicationStatus current = app.getStatus();
+        LoanApplicationStatus next = request.status();
+
+        validateTransition(current, next);
+
+        app.setStatus(next);
+        if (request.remarks() != null) app.setRemarks(request.remarks());
+        log.info("Application {} status changed from {} to {}", id, current, next);
+        return toResponse(applicationRepository.save(app));
+    }
+
+    @Override
+    @Transactional
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "updateRemarksFallback")
+    public LoanApplicationResponse updateRemarks(Long id, String remarks) {
+        LoanApplication app = findById(id);
+        app.setRemarks(remarks);
+        return toResponse(applicationRepository.save(app));
+    }
+
+    @Override
+    @Transactional
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "deleteApplicationFallback")
+    public void deleteApplication(Long id) {
+        LoanApplication app = findById(id);
+        if (app.getStatus() != LoanApplicationStatus.DRAFT) {
+            throw new BusinessException("Only DRAFT applications can be deleted. Current status: " + app.getStatus());
+        }
+        applicationRepository.delete(app);
+        log.info("Deleted application {}", id);
+    }
+
+    @Override
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "checkEligibilityFallback")
+    @Retry(name = SERVICE_NAME)
+    public EligibilityResponse checkEligibility(Long id) {
+        LoanApplication app = findById(id);
+        Customer customer = app.getCustomer();
+        List<String> failures = new ArrayList<>();
+
+        if (customer.getCustomerStatus() == CustomerStatus.BLACKLISTED) {
+            failures.add("Customer is blacklisted");
+        }
+        if (customer.getCustomerStatus() == CustomerStatus.CLOSED) {
+            failures.add("Customer account is closed");
+        }
+        if (customer.getKycStatus() != KYCStatus.VERIFIED) {
+            failures.add("KYC not verified (status: " + customer.getKycStatus() + ")");
+        }
+        int age = Period.between(customer.getDob(), LocalDate.now()).getYears();
+        if (age < 18) failures.add("Customer must be 18+ years old");
+        if (age > 70) failures.add("Customer exceeds maximum eligible age of 70");
+        if (app.getRequestedAmount().compareTo(BigDecimal.valueOf(1000)) < 0) {
+            failures.add("Requested amount is below minimum threshold of 1000");
+        }
+        if (app.getTenureMonths() < 1 || app.getTenureMonths() > 360) {
+            failures.add("Tenure must be between 1 and 360 months");
+        }
+        long docCount = documentRepository.countByLoanApplicationApplicationId(id);
+        if (docCount == 0) {
+            failures.add("At least one supporting document must be uploaded");
+        }
+
+        boolean eligible = failures.isEmpty();
+        return new EligibilityResponse(eligible, failures,
+                eligible ? "Application is eligible for processing" : "Application has eligibility issues");
+    }
+
+    @Override
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "getApplicationStatisticsFallback")
+    @Retry(name = SERVICE_NAME)
+    public Map<String, Object> getApplicationStatistics() {
+        Map<String, Object> stats = new LinkedHashMap<>();
+        stats.put("total", applicationRepository.count());
+        Map<String, Long> byStatus = new LinkedHashMap<>();
+        for (LoanApplicationStatus s : LoanApplicationStatus.values()) {
+            byStatus.put(s.name(), applicationRepository.countByStatus(s));
+        }
+        stats.put("byStatus", byStatus);
+        return stats;
+    }
+
+    @Override
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "getDocumentsByApplicationFallback")
+    @Retry(name = SERVICE_NAME)
+    public List<LoanDocumentResponse> getDocumentsByApplication(Long id) {
+        findById(id);
+        return documentRepository.findByLoanApplicationApplicationId(id).stream()
+                .map(doc -> new LoanDocumentResponse(
+                        doc.getDocumentId(),
+                        doc.getLoanApplication().getApplicationId(),
+                        doc.getDocumentType().name(),
+                        doc.getFileUri(),
+                        doc.getOriginalFileName(),
+                        doc.getContentType(),
+                        doc.getFileSize(),
+                        doc.getUploadedDate(),
+                        doc.getVerificationStatus().name(),
+                        doc.getVerificationRemarks(),
+                        doc.getVerifiedDate()
+                ))
+                .collect(Collectors.toList());
+    }
+
+    private LoanApplication findById(Long id) {
+        return applicationRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Loan application not found: " + id));
+    }
+
+    private void validateTransition(LoanApplicationStatus current, LoanApplicationStatus next) {
+        Map<LoanApplicationStatus, List<LoanApplicationStatus>> allowed = Map.of(
+                LoanApplicationStatus.DRAFT, List.of(LoanApplicationStatus.SUBMITTED),
+                LoanApplicationStatus.SUBMITTED, List.of(LoanApplicationStatus.UNDER_REVIEW, LoanApplicationStatus.REJECTED),
+                LoanApplicationStatus.UNDER_REVIEW, List.of(LoanApplicationStatus.APPROVED, LoanApplicationStatus.REJECTED, LoanApplicationStatus.SUBMITTED),
+                LoanApplicationStatus.APPROVED, Collections.emptyList(),
+                LoanApplicationStatus.REJECTED, Collections.emptyList()
+        );
+        List<LoanApplicationStatus> permittedNextStates = allowed.getOrDefault(current, Collections.emptyList());
+        if (!permittedNextStates.contains(next)) {
+            throw new BusinessException("Invalid status transition from " + current + " to " + next +
+                    ". Allowed: " + permittedNextStates);
+        }
+    }
+
+    private LoanApplicationResponse toResponse(LoanApplication app) {
+        return new LoanApplicationResponse(
+                app.getApplicationId(),
+                app.getCustomer().getCustomerId(),
+                app.getCustomer().getName(),
+                app.getCustomer().getContactInfo(),
+                app.getProductId(),
+                app.getRequestedAmount(),
+                app.getTenureMonths(),
+                app.getApplicationDate(),
+                app.getStatus().name(),
+                app.getRemarks(),
+                app.getDocuments().size()
+        );
+    }
+
+    // ─── CIRCUIT BREAKER FALLBACK METHODS ────────────────────────────────────
+
+    private LoanApplicationResponse createApplicationFallback(LoanApplicationRequest request, Throwable t) {
+        log.error("Circuit breaker triggered for createApplication: {}", t.getMessage());
+        throw new BusinessException("Loan application service is temporarily unavailable. Please try again later.");
+    }
+
+    private List<LoanApplicationResponse> getAllApplicationsFallback(Throwable t) {
+        log.error("Circuit breaker triggered for getAllApplications: {}", t.getMessage());
+        return Collections.emptyList();
+    }
+
+    private LoanApplicationResponse getApplicationByIdFallback(Long id, Throwable t) {
+        log.error("Circuit breaker triggered for getApplicationById [{}]: {}", id, t.getMessage());
+        throw new BusinessException("Loan application service is temporarily unavailable. Please try again later.");
+    }
+
+    private List<LoanApplicationResponse> getApplicationsByCustomerFallback(Long customerId, Throwable t) {
+        log.error("Circuit breaker triggered for getApplicationsByCustomer [{}]: {}", customerId, t.getMessage());
+        return Collections.emptyList();
+    }
+
+    private List<LoanApplicationResponse> getApplicationsByStatusFallback(LoanApplicationStatus status, Throwable t) {
+        log.error("Circuit breaker triggered for getApplicationsByStatus [{}]: {}", status, t.getMessage());
+        return Collections.emptyList();
+    }
+
+    private List<LoanApplicationResponse> getApplicationsByProductFallback(Long productId, Throwable t) {
+        log.error("Circuit breaker triggered for getApplicationsByProduct [{}]: {}", productId, t.getMessage());
+        return Collections.emptyList();
+    }
+
+    private List<LoanApplicationResponse> getApplicationsByDateRangeFallback(LocalDate from, LocalDate to, Throwable t) {
+        log.error("Circuit breaker triggered for getApplicationsByDateRange: {}", t.getMessage());
+        return Collections.emptyList();
+    }
+
+    private List<LoanApplicationResponse> getApplicationsByAmountRangeFallback(BigDecimal min, BigDecimal max, Throwable t) {
+        log.error("Circuit breaker triggered for getApplicationsByAmountRange: {}", t.getMessage());
+        return Collections.emptyList();
+    }
+
+    private LoanApplicationResponse updateApplicationFallback(Long id, LoanApplicationUpdateRequest request, Throwable t) {
+        log.error("Circuit breaker triggered for updateApplication [{}]: {}", id, t.getMessage());
+        throw new BusinessException("Loan application service is temporarily unavailable. Please try again later.");
+    }
+
+    private LoanApplicationResponse submitApplicationFallback(Long id, Throwable t) {
+        log.error("Circuit breaker triggered for submitApplication [{}]: {}", id, t.getMessage());
+        throw new BusinessException("Loan application service is temporarily unavailable. Please try again later.");
+    }
+
+    private LoanApplicationResponse updateApplicationStatusFallback(Long id, StatusUpdateRequest request, Throwable t) {
+        log.error("Circuit breaker triggered for updateApplicationStatus [{}]: {}", id, t.getMessage());
+        throw new BusinessException("Loan application service is temporarily unavailable. Please try again later.");
+    }
+
+    private LoanApplicationResponse updateRemarksFallback(Long id, String remarks, Throwable t) {
+        log.error("Circuit breaker triggered for updateRemarks [{}]: {}", id, t.getMessage());
+        throw new BusinessException("Loan application service is temporarily unavailable. Please try again later.");
+    }
+
+    private void deleteApplicationFallback(Long id, Throwable t) {
+        log.error("Circuit breaker triggered for deleteApplication [{}]: {}", id, t.getMessage());
+        throw new BusinessException("Loan application service is temporarily unavailable. Please try again later.");
+    }
+
+    private EligibilityResponse checkEligibilityFallback(Long id, Throwable t) {
+        log.error("Circuit breaker triggered for checkEligibility [{}]: {}", id, t.getMessage());
+        throw new BusinessException("Eligibility check is temporarily unavailable. Please try again later.");
+    }
+
+    private Map<String, Object> getApplicationStatisticsFallback(Throwable t) {
+        log.error("Circuit breaker triggered for getApplicationStatistics: {}", t.getMessage());
+        return Map.of("error", "Statistics temporarily unavailable");
+    }
+
+    private List<LoanDocumentResponse> getDocumentsByApplicationFallback(Long id, Throwable t) {
+        log.error("Circuit breaker triggered for getDocumentsByApplication [{}]: {}", id, t.getMessage());
+        return Collections.emptyList();
+    }
+}
