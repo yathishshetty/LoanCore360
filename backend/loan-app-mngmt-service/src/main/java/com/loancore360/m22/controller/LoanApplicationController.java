@@ -100,13 +100,6 @@ public class LoanApplicationController {
         return ResponseEntity.ok(ApiResponse.ok(applicationService.getApplicationStatistics()));
     }
 
-    @GetMapping("/{id}/documents")
-    @Operation(summary = "Get all documents for a loan application")
-    public ResponseEntity<ApiResponse<List<LoanDocumentResponse>>> getDocumentsByApplication(
-            @PathVariable Long id) {
-        return ResponseEntity.ok(ApiResponse.ok(applicationService.getDocumentsByApplication(id)));
-    }
-
     @GetMapping("/{id}/eligibility")
     @Operation(summary = "Run eligibility check for an application", description = "Checks customer status, KYC, age, amount, tenure, and document count.")
     public ResponseEntity<ApiResponse<EligibilityResponse>> checkEligibility(

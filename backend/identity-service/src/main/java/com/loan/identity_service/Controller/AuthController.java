@@ -50,8 +50,12 @@ public class AuthController {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with username: " + loginRequest.getUsername()));
 
         if (passwordEncoder.matches(loginRequest.getPassword(), user.getPassword())) {
-            String token = jwtService.generateToken(user.getUsername());
-            auditLogService.logAction(user.getUserId(), "LOGIN",request);
+            String token = jwtService.generateToken(
+                    user.getUsername(),
+                    user.getUserId(),       // ← now passed
+                    user.getRole().name()   // ← now passed
+            );
+            auditLogService.logLogin(user.getUserId(), user.getRole().name(), request);
 
             return new AuthResponse(token, user.getUsername(), user.getRole().name());
         }
