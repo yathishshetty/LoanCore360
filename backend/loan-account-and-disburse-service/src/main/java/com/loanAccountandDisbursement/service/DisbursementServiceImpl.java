@@ -1,7 +1,9 @@
 package com.loanAccountandDisbursement.service;
 
 import com.loanAccountandDisbursement.client.GlLedgerClient;
+import com.loanAccountandDisbursement.client.LoanServicingClient;
 import com.loanAccountandDisbursement.dto.DisbursementDTO;
+import com.loanAccountandDisbursement.dto.EmiGenerationRequest;
 import com.loanAccountandDisbursement.dto.LedgerEntryRequest;
 import com.loanAccountandDisbursement.entity.Disbursement;
 import com.loanAccountandDisbursement.entity.LoanAccount;
@@ -26,13 +28,16 @@ public class DisbursementServiceImpl implements DisbursementService {
     private final DisbursementRepository disbursementRepo;
     private final LoanAccountRepository loanRepo;
     private final GlLedgerClient glLedgerClient;
+    private final LoanServicingClient loanServicingClient;
 
     public DisbursementServiceImpl(DisbursementRepository disbursementRepo,
                                    LoanAccountRepository loanRepo,
-                                   GlLedgerClient glLedgerClient) {
+                                   GlLedgerClient glLedgerClient,
+                                   LoanServicingClient loanServicingClient) {
         this.disbursementRepo = disbursementRepo;
         this.loanRepo = loanRepo;
         this.glLedgerClient = glLedgerClient;
+        this.loanServicingClient = loanServicingClient;
     }
 
     @Override
@@ -110,6 +115,23 @@ public class DisbursementServiceImpl implements DisbursementService {
         } catch (Exception e) {
             log.error("GL entry failed for disbursementId={} — {}",
                     saved.getDisbursementId(), e.getMessage());
+        }
+
+        // ── Chain 3: Auto-generate repayment schedule ─────────────────────────
+        try {
+            loanServicingClient.generateSchedule(new EmiGenerationRequest(
+                    loan.getLoanAccountId(),
+                    loan.getSanctionedAmount(),
+                    BigDecimal.valueOf(loan.getInterestRate()),
+                    loan.getTenureMonths(),
+                    loan.getStartDate()
+            ));
+            log.info("EMI schedule generated for loanAccountId={}",
+                    loan.getLoanAccountId());
+
+        } catch (Exception e) {
+            log.error("EMI schedule generation failed for loanAccountId={} — {}",
+                    loan.getLoanAccountId(), e.getMessage());
         }
 
         return dto;
