@@ -9,11 +9,12 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
-
+import lombok.extern.slf4j.Slf4j;
 import java.io.IOException;
 import java.util.List;
 
 @Component
+@Slf4j
 public class GatewayHeaderFilter extends OncePerRequestFilter {
 
     @Override

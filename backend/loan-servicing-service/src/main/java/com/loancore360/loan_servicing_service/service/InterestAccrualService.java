@@ -1,11 +1,14 @@
 package com.loancore360.loan_servicing_service.service;
 
+import com.loancore360.loan_servicing_service.client.GlLedgerClient;
 import com.loancore360.loan_servicing_service.dto.InterestAccrualRequest;
 import com.loancore360.loan_servicing_service.dto.InterestAccrualResponse;
+import com.loancore360.loan_servicing_service.dto.LedgerEntryRequest;
 import com.loancore360.loan_servicing_service.entity.InterestAccrual;
 import com.loancore360.loan_servicing_service.exception.ResourceNotFoundException;
 import com.loancore360.loan_servicing_service.repository.InterestAccrualRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,21 +17,27 @@ import java.util.List;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class InterestAccrualService {
 
     private final InterestAccrualRepository accrualRepository;
+    private final GlLedgerClient glLedgerClient;
 
     @Transactional
     public InterestAccrualResponse recordAccrual(InterestAccrualRequest request) {
         if (request.getPeriodEnd().isBefore(request.getPeriodStart())) {
-            throw new IllegalArgumentException("Period end date must be after period start date");
+            throw new IllegalArgumentException(
+                    "Period end date must be after period start date");
         }
 
         if (accrualRepository.existsByLoanAccountIdAndPeriodStartAndPeriodEnd(
-                request.getLoanAccountId(), request.getPeriodStart(), request.getPeriodEnd())) {
+                request.getLoanAccountId(),
+                request.getPeriodStart(),
+                request.getPeriodEnd())) {
             throw new IllegalStateException(
                     "Accrual already exists for loan account " + request.getLoanAccountId()
-                    + " for period " + request.getPeriodStart() + " to " + request.getPeriodEnd());
+                            + " for period " + request.getPeriodStart()
+                            + " to " + request.getPeriodEnd());
         }
 
         InterestAccrual accrual = InterestAccrual.builder()
@@ -39,7 +48,30 @@ public class InterestAccrualService {
                 .postedDate(request.getPostedDate())
                 .build();
 
-        return toResponse(accrualRepository.save(accrual));
+        InterestAccrual saved = accrualRepository.save(accrual);
+
+        try {
+            glLedgerClient.postEntry(LedgerEntryRequest.builder()
+                    .loanAccountId(request.getLoanAccountId())
+                    .entryType("DEBIT")
+                    .amount(request.getInterestAmount())
+                    .narrative("Interest accrual " + request.getPeriodStart()
+                            + " to " + request.getPeriodEnd())
+                    .source("ACCRUAL")
+                    .referenceId(saved.getAccrualId())
+                    .build());
+
+            log.info("GL DEBIT entry posted for accrualId={} loanAccountId={} amount={}",
+                    saved.getAccrualId(), request.getLoanAccountId(),
+                    request.getInterestAmount());
+
+        } catch (Exception e) {
+            // GL failure must NOT roll back accrual
+            log.error("GL entry failed for accrualId={} — {}",
+                    saved.getAccrualId(), e.getMessage());
+        }
+
+        return toResponse(saved);
     }
 
     @Transactional(readOnly = true)
@@ -54,7 +86,8 @@ public class InterestAccrualService {
     @Transactional(readOnly = true)
     public InterestAccrualResponse getAccrualById(Long accrualId) {
         InterestAccrual accrual = accrualRepository.findById(accrualId)
-                .orElseThrow(() -> new ResourceNotFoundException("Interest accrual not found with id: " + accrualId));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Interest accrual not found with id: " + accrualId));
         return toResponse(accrual);
     }
 
@@ -66,7 +99,8 @@ public class InterestAccrualService {
     @Transactional
     public void deleteAccrual(Long accrualId) {
         if (!accrualRepository.existsById(accrualId)) {
-            throw new ResourceNotFoundException("Interest accrual not found with id: " + accrualId);
+            throw new ResourceNotFoundException(
+                    "Interest accrual not found with id: " + accrualId);
         }
         accrualRepository.deleteById(accrualId);
     }
@@ -79,8 +113,6 @@ public class InterestAccrualService {
                 .periodEnd(accrual.getPeriodEnd())
                 .interestAmount(accrual.getInterestAmount())
                 .postedDate(accrual.getPostedDate())
-//                .createdAt(accrual.getCreatedAt())
-//                .updatedAt(accrual.getUpdatedAt())
                 .build();
     }
 }
