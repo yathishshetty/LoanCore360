@@ -1,8 +1,8 @@
 package com.loancore360.loan_servicing_service.service;
 
-import com.loancore360.loan_servicing_service.dto.RepaymentRequest;
-import com.loancore360.loan_servicing_service.dto.RepaymentResponse;
-import com.loancore360.loan_servicing_service.dto.RepaymentStatusUpdateRequest;
+import com.loancore360.loan_servicing_service.client.GlLedgerClient;
+import com.loancore360.loan_servicing_service.client.LoanAccountClient;
+import com.loancore360.loan_servicing_service.dto.*;
 import com.loancore360.loan_servicing_service.entity.Repayment;
 import com.loancore360.loan_servicing_service.entity.RepaymentSchedule;
 import com.loancore360.loan_servicing_service.enums.RepaymentComponent;
@@ -12,6 +12,7 @@ import com.loancore360.loan_servicing_service.exception.ResourceNotFoundExceptio
 import com.loancore360.loan_servicing_service.repository.RepaymentRepository;
 import com.loancore360.loan_servicing_service.repository.RepaymentScheduleRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,17 +22,20 @@ import java.util.List;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class RepaymentService {
 
     private final RepaymentRepository repaymentRepository;
     private final RepaymentScheduleRepository scheduleRepository;
-
-    /**
-     * Records a repayment and, if the component covers a full installment,
-     * marks the earliest DUE/OVERDUE schedule entry as PAID.
-     */
+    private final GlLedgerClient glLedgerClient;
+    private final LoanAccountClient loanAccountClient;
     @Transactional
     public RepaymentResponse recordRepayment(RepaymentRequest request) {
+
+        // ── Chain 4: Validate LoanAccount EXISTS and is ACTIVE ────────────────
+        validateLoanAccount(request.getLoanAccountId());
+
+        // ── Build and save repayment ──────────────────────────────────────────
         Repayment repayment = Repayment.builder()
                 .loanAccountId(request.getLoanAccountId())
                 .paidDate(request.getPaidDate())
@@ -39,16 +43,34 @@ public class RepaymentService {
                 .mode(request.getMode())
                 .component(request.getComponent())
                 .status(RepaymentStatus.SUCCESS)
-//                .referenceNo(request.getReferenceNo())
-//                .remarks(request.getRemarks())
                 .build();
 
         Repayment saved = repaymentRepository.save(repayment);
 
-        // Auto-mark the earliest unpaid schedule entry when a full EMI payment is received
+        // Auto-reconcile schedule
         if (request.getComponent() == RepaymentComponent.PRINCIPAL
                 || request.getComponent() == RepaymentComponent.INTEREST) {
             reconcileSchedule(request.getLoanAccountId(), request.getAmount());
+        }
+
+        // Post CREDIT entry to GL — money flows IN from customer
+        try {
+            glLedgerClient.postEntry(LedgerEntryRequest.builder()
+                    .loanAccountId(request.getLoanAccountId())
+                    .entryType("CREDIT")
+                    .amount(request.getAmount())
+                    .narrative("EMI repayment — " + request.getComponent().name()
+                            + " via " + request.getMode().name())
+                    .source("REPAYMENT")
+                    .referenceId(saved.getRepaymentId())
+                    .build());
+
+            log.info("GL CREDIT entry posted for repaymentId={} loanAccountId={} amount={}",
+                    saved.getRepaymentId(), request.getLoanAccountId(), request.getAmount());
+
+        } catch (Exception e) {
+            log.error("GL entry failed for repaymentId={} — {}",
+                    saved.getRepaymentId(), e.getMessage());
         }
 
         return toResponse(saved);
@@ -66,14 +88,16 @@ public class RepaymentService {
     @Transactional(readOnly = true)
     public RepaymentResponse getRepaymentById(Long repaymentId) {
         Repayment repayment = repaymentRepository.findById(repaymentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Repayment not found with id: " + repaymentId));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Repayment not found with id: " + repaymentId));
         return toResponse(repayment);
     }
 
     @Transactional
     public RepaymentResponse updateStatus(Long repaymentId, RepaymentStatusUpdateRequest request) {
         Repayment repayment = repaymentRepository.findById(repaymentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Repayment not found with id: " + repaymentId));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Repayment not found with id: " + repaymentId));
         repayment.setStatus(request.getStatus());
         return toResponse(repaymentRepository.save(repayment));
     }
@@ -83,15 +107,12 @@ public class RepaymentService {
         return repaymentRepository.sumSuccessfulRepaymentsByLoan(loanAccountId);
     }
 
-    /**
-     * Marks the earliest unpaid schedule row as PAID when the payment amount
-     * covers its total due.
-     */
     private void reconcileSchedule(Long loanAccountId, BigDecimal paidAmount) {
         List<RepaymentSchedule> unpaid = scheduleRepository
                 .findByLoanAccountIdOrderByInstallmentNo(loanAccountId)
                 .stream()
-                .filter(s -> s.getStatus() == ScheduleStatus.DUE || s.getStatus() == ScheduleStatus.OVERDUE)
+                .filter(s -> s.getStatus() == ScheduleStatus.DUE
+                        || s.getStatus() == ScheduleStatus.OVERDUE)
                 .sorted(Comparator.comparing(RepaymentSchedule::getInstallmentNo))
                 .toList();
 
@@ -115,10 +136,28 @@ public class RepaymentService {
                 .mode(repayment.getMode())
                 .component(repayment.getComponent())
                 .status(repayment.getStatus())
-//                .referenceNo(repayment.getReferenceNo())
-//                .remarks(repayment.getRemarks())
-//                .createdAt(repayment.getCreatedAt())
-//                .updatedAt(repayment.getUpdatedAt())
                 .build();
+    }
+    private void validateLoanAccount(Long loanAccountId) {
+        LoanAccountResponse loanAccount;
+        try {
+            loanAccount = loanAccountClient.getLoanAccount(loanAccountId);
+        } catch (feign.FeignException.NotFound e) {
+            throw new ResourceNotFoundException(
+                    "Loan account not found: " + loanAccountId);
+        } catch (Exception e) {
+            log.error("Failed to verify loan account {} — {}", loanAccountId, e.getMessage());
+            throw new ResourceNotFoundException(
+                    "Loan account not found: " + loanAccountId);
+        }
+
+        if ("CLOSED".equals(loanAccount.getStatus())) {
+            throw new IllegalArgumentException(
+                    "Cannot record repayment for CLOSED loan account: " + loanAccountId);
+        }
+        if ("NPA".equals(loanAccount.getStatus())) {
+            throw new IllegalArgumentException(
+                    "Cannot record repayment for NPA loan account: " + loanAccountId);
+        }
     }
 }

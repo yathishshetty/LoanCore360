@@ -2,7 +2,7 @@ package com.loan.identity_service.entity;
 
 
 import jakarta.persistence.*;
-
+import com.fasterxml.jackson.annotation.JsonFormat;
 import java.time.LocalDateTime;
 
 @Entity
@@ -13,11 +13,21 @@ public class AuditLog {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long auditId;
 
+    @Column(nullable = false)
     private Long userId;
+
+    @Column(nullable = false, length = 100)
     private String action;
-    private String resource;
+
+    @Column(length = 255)
+    private String resource;            // ← was always null before, now always set
+
+    @Column(nullable = false)
+    @JsonFormat(pattern = "yyyy-MM-dd - HH:mm:ss.SS")
     private LocalDateTime timestamp;
-    private String metadata;
+
+    @Column(columnDefinition = "TEXT")
+    private String metadata;            // IP | Role | User-Agent
 
     public AuditLog(){}
 

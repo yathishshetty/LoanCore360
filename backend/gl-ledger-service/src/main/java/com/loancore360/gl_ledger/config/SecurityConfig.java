@@ -1,8 +1,10 @@
 package com.loancore360.gl_ledger.config;
 
-import com.loancore360.gl_ledger.security.JwtAuthenticationFilter;
+import com.loancore360.gl_ledger.security.GatewayHeaderFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -11,50 +13,44 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity
 public class SecurityConfig {
 
-    private final JwtAuthenticationFilter jwtAuthFilter;
+    private final GatewayHeaderFilter gatewayHeaderFilter;
 
-    public SecurityConfig(JwtAuthenticationFilter jwtAuthFilter) {
-        this.jwtAuthFilter = jwtAuthFilter;
+    public SecurityConfig(GatewayHeaderFilter gatewayHeaderFilter) {
+        this.gatewayHeaderFilter = gatewayHeaderFilter;
     }
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
-                // Disable CSRF — not needed for stateless REST APIs
                 .csrf(csrf -> csrf.disable())
-
-                // STATELESS — no sessions. Every request must carry JWT token.
-                // Server never stores session state between requests.
-                .sessionManagement(session ->
-                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-
+                .sessionManagement(s -> s.sessionCreationPolicy(
+                        SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
 
-                        // Actuator health endpoint — always open (for monitoring)
+                        // ── Actuator ──────────────────────────────────────
                         .requestMatchers("/actuator/**").permitAll()
 
-                        // POST entries — OPERATIONS and ADMIN only
-                        // (only ops officers and admins post GL entries)
-                        .requestMatchers(
-                                org.springframework.http.HttpMethod.POST,
-                                "/api/v1/ledger/entries")
-                        .hasAnyRole("OPERATIONS", "ADMIN")
+                        // ── GL Ledger ─────────────────────────────────────
+                        // OPERATIONS posts entries (system-triggered via Feign)
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/v1/ledger/**").hasRole("OPERATIONS")
 
-                        // GET endpoints — broader access (officers can view)
-                        .requestMatchers(
-                                org.springframework.http.HttpMethod.GET,
-                                "/api/v1/ledger/**")
-                        .hasAnyRole("OPERATIONS", "ADMIN", "BRANCH_OFFICER", "APPROVER")
+                        // ADMIN and OPERATIONS can read ledger for reconciliation
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/ledger/**").hasAnyRole("OPERATIONS", "ADMIN")
 
-                        // Everything else needs authentication
+                        // ── Ledger is immutable — no PUT, PATCH, DELETE ───
+                        .requestMatchers(HttpMethod.PUT,    "/api/v1/ledger/**").denyAll()
+                        .requestMatchers(HttpMethod.PATCH,  "/api/v1/ledger/**").denyAll()
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/ledger/**").denyAll()
+
                         .anyRequest().authenticated()
                 )
-
-                // Register JWT filter BEFORE Spring's default username/password filter
-                // This ensures JWT is checked first on every request
-                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(gatewayHeaderFilter,
+                        UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }

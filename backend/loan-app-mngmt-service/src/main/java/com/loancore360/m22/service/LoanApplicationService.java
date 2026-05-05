@@ -30,4 +30,5 @@ public interface LoanApplicationService {
     EligibilityResponse checkEligibility(Long id);
     Map<String, Object> getApplicationStatistics();
     List<LoanDocumentResponse> getDocumentsByApplication(Long id);
+    LoanApplicationResponse getApplicationByIdInternal(Long id);
 }
