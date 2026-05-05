@@ -1,9 +1,11 @@
 package com.loancore360.loan_servicing_service.service;
 
 import com.loancore360.loan_servicing_service.client.GlLedgerClient;
+import com.loancore360.loan_servicing_service.client.LoanAccountClient;
 import com.loancore360.loan_servicing_service.dto.InterestAccrualRequest;
 import com.loancore360.loan_servicing_service.dto.InterestAccrualResponse;
 import com.loancore360.loan_servicing_service.dto.LedgerEntryRequest;
+import com.loancore360.loan_servicing_service.dto.LoanAccountResponse;
 import com.loancore360.loan_servicing_service.entity.InterestAccrual;
 import com.loancore360.loan_servicing_service.exception.ResourceNotFoundException;
 import com.loancore360.loan_servicing_service.repository.InterestAccrualRepository;
@@ -22,9 +24,28 @@ public class InterestAccrualService {
 
     private final InterestAccrualRepository accrualRepository;
     private final GlLedgerClient glLedgerClient;
-
+    private final LoanAccountClient loanAccountClient;
     @Transactional
     public InterestAccrualResponse recordAccrual(InterestAccrualRequest request) {
+
+        // ── Chain 4: Validate LoanAccount EXISTS and is ACTIVE ────────────────
+        validateLoanAccount(request.getLoanAccountId());
+
+        // ── Validate period dates ─────────────────────────────────────────────
+        if (request.getPeriodEnd().isBefore(request.getPeriodStart())) {
+            throw new IllegalArgumentException(
+                    "Period end date must be after period start date");
+        }
+
+        if (accrualRepository.existsByLoanAccountIdAndPeriodStartAndPeriodEnd(
+                request.getLoanAccountId(),
+                request.getPeriodStart(),
+                request.getPeriodEnd())) {
+            throw new IllegalStateException(
+                    "Accrual already exists for loan account " + request.getLoanAccountId()
+                            + " for period " + request.getPeriodStart()
+                            + " to " + request.getPeriodEnd());
+        }
         if (request.getPeriodEnd().isBefore(request.getPeriodStart())) {
             throw new IllegalArgumentException(
                     "Period end date must be after period start date");
@@ -114,5 +135,27 @@ public class InterestAccrualService {
                 .interestAmount(accrual.getInterestAmount())
                 .postedDate(accrual.getPostedDate())
                 .build();
+    }
+    private void validateLoanAccount(Long loanAccountId) {
+        LoanAccountResponse loanAccount;
+        try {
+            loanAccount = loanAccountClient.getLoanAccount(loanAccountId);
+        } catch (feign.FeignException.NotFound e) {
+            throw new ResourceNotFoundException(
+                    "Loan account not found: " + loanAccountId);
+        } catch (Exception e) {
+            log.error("Failed to verify loan account {} — {}", loanAccountId, e.getMessage());
+            throw new ResourceNotFoundException(
+                    "Loan account not found: " + loanAccountId);
+        }
+
+        if ("CLOSED".equals(loanAccount.getStatus())) {
+            throw new IllegalArgumentException(
+                    "Cannot record repayment for CLOSED loan account: " + loanAccountId);
+        }
+        if ("NPA".equals(loanAccount.getStatus())) {
+            throw new IllegalArgumentException(
+                    "Cannot record repayment for NPA loan account: " + loanAccountId);
+        }
     }
 }

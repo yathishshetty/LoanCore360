@@ -32,7 +32,7 @@ public class SecurityConfig {
 
                         // ── Actuator ──────────────────────────────────────
                         .requestMatchers("/actuator/**").permitAll()
-
+                        .requestMatchers("/loanaccount/internal/**").authenticated()
                         // ── Loan Account ──────────────────────────────────
                         // OPERATIONS creates accounts
                         // ADMIN + OPERATIONS read for oversight and reconciliation

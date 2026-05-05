@@ -25,6 +25,13 @@ public class GatewayHeaderFilter extends OncePerRequestFilter {
     @Value("${jwt.secret}")
     private String secret;
 
+    // ── ThreadLocal stores raw JWT for outgoing Feign calls ───────────────────
+    private static final ThreadLocal<String> CURRENT_TOKEN = new ThreadLocal<>();
+
+    public static String getCurrentToken() {
+        return CURRENT_TOKEN.get();
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
@@ -36,7 +43,7 @@ public class GatewayHeaderFilter extends OncePerRequestFilter {
         String username = request.getHeader("X-Username");
 
         if (userId != null && role != null) {
-            // ── Gateway path — headers already set ────────────────────────
+            // ── Gateway path — X-Role headers set by gateway ──────────────
             UsernamePasswordAuthenticationToken auth =
                     new UsernamePasswordAuthenticationToken(
                             username, null,
@@ -46,6 +53,12 @@ public class GatewayHeaderFilter extends OncePerRequestFilter {
             request.setAttribute("userId", Long.parseLong(userId));
             request.setAttribute("role", role);
             request.setAttribute("username", username);
+
+            // Store raw JWT for outgoing Feign calls
+            String authHeader = request.getHeader("Authorization");
+            if (authHeader != null && authHeader.startsWith("Bearer ")) {
+                CURRENT_TOKEN.set(authHeader.substring(7));
+            }
 
         } else {
             // ── Internal Feign path — parse JWT directly ──────────────────
@@ -76,12 +89,20 @@ public class GatewayHeaderFilter extends OncePerRequestFilter {
                     request.setAttribute("role", parsedRole);
                     request.setAttribute("username", parsedUsername);
 
+                    // Store raw JWT for outgoing Feign calls
+                    CURRENT_TOKEN.set(token);
+
                 } catch (Exception e) {
                     // Invalid token — let Spring Security handle it
                 }
             }
         }
 
-        chain.doFilter(request, response);
+        try {
+            chain.doFilter(request, response);
+        } finally {
+            // Always clear ThreadLocal to prevent memory leaks
+            CURRENT_TOKEN.remove();
+        }
     }
 }

@@ -1,10 +1,8 @@
 package com.loancore360.loan_servicing_service.service;
 
 import com.loancore360.loan_servicing_service.client.GlLedgerClient;
-import com.loancore360.loan_servicing_service.dto.LedgerEntryRequest;
-import com.loancore360.loan_servicing_service.dto.RepaymentRequest;
-import com.loancore360.loan_servicing_service.dto.RepaymentResponse;
-import com.loancore360.loan_servicing_service.dto.RepaymentStatusUpdateRequest;
+import com.loancore360.loan_servicing_service.client.LoanAccountClient;
+import com.loancore360.loan_servicing_service.dto.*;
 import com.loancore360.loan_servicing_service.entity.Repayment;
 import com.loancore360.loan_servicing_service.entity.RepaymentSchedule;
 import com.loancore360.loan_servicing_service.enums.RepaymentComponent;
@@ -30,9 +28,14 @@ public class RepaymentService {
     private final RepaymentRepository repaymentRepository;
     private final RepaymentScheduleRepository scheduleRepository;
     private final GlLedgerClient glLedgerClient;
-
+    private final LoanAccountClient loanAccountClient;
     @Transactional
     public RepaymentResponse recordRepayment(RepaymentRequest request) {
+
+        // ── Chain 4: Validate LoanAccount EXISTS and is ACTIVE ────────────────
+        validateLoanAccount(request.getLoanAccountId());
+
+        // ── Build and save repayment ──────────────────────────────────────────
         Repayment repayment = Repayment.builder()
                 .loanAccountId(request.getLoanAccountId())
                 .paidDate(request.getPaidDate())
@@ -66,7 +69,6 @@ public class RepaymentService {
                     saved.getRepaymentId(), request.getLoanAccountId(), request.getAmount());
 
         } catch (Exception e) {
-            // GL failure must NOT roll back repayment
             log.error("GL entry failed for repaymentId={} — {}",
                     saved.getRepaymentId(), e.getMessage());
         }
@@ -135,5 +137,27 @@ public class RepaymentService {
                 .component(repayment.getComponent())
                 .status(repayment.getStatus())
                 .build();
+    }
+    private void validateLoanAccount(Long loanAccountId) {
+        LoanAccountResponse loanAccount;
+        try {
+            loanAccount = loanAccountClient.getLoanAccount(loanAccountId);
+        } catch (feign.FeignException.NotFound e) {
+            throw new ResourceNotFoundException(
+                    "Loan account not found: " + loanAccountId);
+        } catch (Exception e) {
+            log.error("Failed to verify loan account {} — {}", loanAccountId, e.getMessage());
+            throw new ResourceNotFoundException(
+                    "Loan account not found: " + loanAccountId);
+        }
+
+        if ("CLOSED".equals(loanAccount.getStatus())) {
+            throw new IllegalArgumentException(
+                    "Cannot record repayment for CLOSED loan account: " + loanAccountId);
+        }
+        if ("NPA".equals(loanAccount.getStatus())) {
+            throw new IllegalArgumentException(
+                    "Cannot record repayment for NPA loan account: " + loanAccountId);
+        }
     }
 }
