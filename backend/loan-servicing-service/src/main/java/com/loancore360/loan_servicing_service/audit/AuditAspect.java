@@ -1,0 +1,57 @@
+package com.loancore360.loan_servicing_service.audit;
+
+import com.loancore360.loan_servicing_service.client.AuditLogClient;
+import com.loancore360.loan_servicing_service.dto.AuditLogRequest;
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
+import org.aspectj.lang.JoinPoint;
+import org.aspectj.lang.annotation.AfterReturning;
+import org.aspectj.lang.annotation.Aspect;
+import org.springframework.stereotype.Component;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+
+@Aspect
+@Component
+@Slf4j
+public class AuditAspect {
+
+    private final AuditLogClient auditLogClient;
+
+    public AuditAspect(AuditLogClient auditLogClient) {
+        this.auditLogClient = auditLogClient;
+    }
+
+    @AfterReturning(
+            pointcut = "execution(* com.loancore360.loan_servicing_service.controller.*.*(..))"
+    )
+    public void audit(JoinPoint joinPoint) {
+        try {
+            ServletRequestAttributes attrs =
+                    (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+
+            if (attrs == null) return;
+
+            HttpServletRequest request = attrs.getRequest();
+            Long userId = (Long) request.getAttribute("userId");
+
+            if (userId == null) return;
+
+            String action   = joinPoint.getSignature().getName().toUpperCase();
+            String resource = request.getRequestURI();
+            String ip       = request.getRemoteAddr();
+            String role     = (String) request.getAttribute("role");
+
+            auditLogClient.logAction(new AuditLogRequest(
+                    userId,
+                    action,
+                    resource,
+                    "IP: " + ip + " | Role: " + role
+            ));
+
+        } catch (Exception e) {
+            log.error("Audit failed: {} — {}",
+                    joinPoint.getSignature().getName(), e.getMessage());
+        }
+    }
+}

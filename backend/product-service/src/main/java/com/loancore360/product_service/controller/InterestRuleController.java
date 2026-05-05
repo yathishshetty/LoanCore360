@@ -22,7 +22,6 @@ public class InterestRuleController {
     private final InterestRuleService interestRuleService;
 
     @PostMapping
-    @PreAuthorize("hasRole('BANK_ADMIN')")
     public ResponseEntity<ApiResponse<InterestRuleResponse>> addRule(
             @PathVariable Long productId,
             @Valid @RequestBody InterestRuleRequest request) {
@@ -32,7 +31,6 @@ public class InterestRuleController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('BANK_ADMIN', 'BRANCH_OFFICER', 'CREDIT_APPROVER')")
     public ResponseEntity<ApiResponse<List<InterestRuleResponse>>> getRules(
             @PathVariable Long productId) {
         return ResponseEntity.ok(ApiResponse.success(
@@ -40,8 +38,6 @@ public class InterestRuleController {
     }
 
     @GetMapping("/current")
-    @PreAuthorize("hasAnyRole('BANK_ADMIN', 'BRANCH_OFFICER', " +
-            "'CREDIT_APPROVER', 'DISBURSEMENT_SERVICE')")
     public ResponseEntity<ApiResponse<InterestRuleResponse>> getCurrentRate(
             @PathVariable Long productId) {
         return interestRuleService.getCurrentEffectiveRate(productId)
@@ -52,7 +48,6 @@ public class InterestRuleController {
     }
 
     @PutMapping("/{ruleId}")
-    @PreAuthorize("hasRole('BANK_ADMIN')")
     // Only allowed for FUTURE rules (not yet active)
     public ResponseEntity<ApiResponse<InterestRuleResponse>> updateRule(
             @PathVariable Long productId,
@@ -63,7 +58,6 @@ public class InterestRuleController {
     }
 
     @PatchMapping("/{ruleId}/close")
-    @PreAuthorize("hasRole('BANK_ADMIN')")
     // Correct way to end an active rule — sets effectiveTo only
     public ResponseEntity<ApiResponse<InterestRuleResponse>> closeRule(
             @PathVariable Long productId,
@@ -74,7 +68,6 @@ public class InterestRuleController {
     }
 
     @DeleteMapping("/{ruleId}")
-    @PreAuthorize("hasRole('BANK_ADMIN')")
     // Only allowed for inactive/future rules — active rules must be closed first
     public ResponseEntity<ApiResponse<Void>> deleteRule(
             @PathVariable Long productId,

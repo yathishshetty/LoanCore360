@@ -1,5 +1,6 @@
 package com.loancore360.m22.service.impl;
 
+import com.loancore360.m22.client.ProductServiceClient;
 import com.loancore360.m22.constant.*;
 import com.loancore360.m22.dto.request.*;
 import com.loancore360.m22.dto.response.*;
@@ -32,17 +33,19 @@ import java.util.stream.Collectors;
 public class LoanApplicationServiceImpl implements LoanApplicationService {
 
     private static final String SERVICE_NAME = "loanApplicationService";
-
+    private final ProductServiceClient productServiceClient;
     private final LoanApplicationRepository applicationRepository;
     private final CustomerRepository customerRepository;
     private final LoanDocumentRepository documentRepository;
 
     @Override
     @Transactional
-    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "createApplicationFallback")
     public LoanApplicationResponse createApplication(LoanApplicationRequest request) {
+
+        // ── Customer validation ────────────────────────────────────────────────
         Customer customer = customerRepository.findById(request.customerId())
-                .orElseThrow(() -> new ResourceNotFoundException("Customer not found: " + request.customerId()));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Customer not found: " + request.customerId()));
 
         if (customer.getCustomerStatus() == CustomerStatus.BLACKLISTED) {
             throw new BusinessException("Blacklisted customer cannot apply for loans");
@@ -51,6 +54,58 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
             throw new BusinessException("Closed customer account cannot apply for loans");
         }
 
+        // ── Product validation ─────────────────────────────────────────────────
+        ProductResponse product;
+        try {
+            ProductApiResponse apiResponse = productServiceClient.getProduct(request.productId());
+            product = apiResponse.getData();
+            if (product == null) {
+                throw new ResourceNotFoundException(
+                        "Loan product not found: " + request.productId());
+            }
+        } catch (feign.FeignException.NotFound e) {
+            throw new ResourceNotFoundException(
+                    "Loan product not found: " + request.productId());
+        } catch (Exception e) {
+            log.error("Product-service call failed for productId={} — {}",
+                    request.productId(), e.getMessage());
+            throw new BusinessException(
+                    "Unable to verify loan product. Try again later.");
+        }
+
+        if (!"ACTIVE".equals(product.getStatus())) {
+            throw new BusinessException(
+                    "Loan product '" + product.getName()
+                            + "' is not available. Status: " + product.getStatus());
+        }
+        if (request.requestedAmount().compareTo(product.getMinAmount()) < 0) {
+            throw new BusinessException(
+                    "Requested amount " + request.requestedAmount()
+                            + " is below the minimum " + product.getMinAmount()
+                            + " for product '" + product.getName() + "'");
+        }
+        if (request.requestedAmount().compareTo(product.getMaxAmount()) > 0) {
+            throw new BusinessException(
+                    "Requested amount " + request.requestedAmount()
+                            + " exceeds the maximum " + product.getMaxAmount()
+                            + " for product '" + product.getName() + "'");
+        }
+        if (request.tenureMonths() < product.getMinTenure()) {
+            throw new BusinessException(
+                    "Tenure " + request.tenureMonths()
+                            + " months is below the minimum "
+                            + product.getMinTenure()
+                            + " months for product '" + product.getName() + "'");
+        }
+        if (request.tenureMonths() > product.getMaxTenure()) {
+            throw new BusinessException(
+                    "Tenure " + request.tenureMonths()
+                            + " months exceeds the maximum "
+                            + product.getMaxTenure()
+                            + " months for product '" + product.getName() + "'");
+        }
+
+        // ── Build and save ─────────────────────────────────────────────────────
         LoanApplication app = LoanApplication.builder()
                 .customer(customer)
                 .productId(request.productId())
@@ -62,7 +117,8 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
                 .build();
 
         LoanApplication saved = applicationRepository.save(app);
-        log.info("Created loan application {} for customer {}", saved.getApplicationId(), request.customerId());
+        log.info("Created loan application {} for customer {}",
+                saved.getApplicationId(), request.customerId());
         return toResponse(saved);
     }
 
@@ -382,5 +438,9 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
     private List<LoanDocumentResponse> getDocumentsByApplicationFallback(Long id, Throwable t) {
         log.error("Circuit breaker triggered for getDocumentsByApplication [{}]: {}", id, t.getMessage());
         return Collections.emptyList();
+    }
+
+    public LoanApplicationResponse getApplicationByIdInternal(Long id) {
+        return toResponse(findById(id));
     }
 }
