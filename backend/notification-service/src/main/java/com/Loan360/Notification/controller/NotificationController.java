@@ -1,6 +1,7 @@
 package com.Loan360.Notification.controller;
 
 import com.Loan360.Notification.entity.Notification;
+import com.Loan360.Notification.enums.ApplicationStatus;
 import com.Loan360.Notification.enums.NotificationCategory;
 import com.Loan360.Notification.service.NotificationService;
 import org.springframework.web.bind.annotation.*;
@@ -19,8 +20,9 @@ public class NotificationController {
     @PostMapping
     public Notification createNotification(@RequestParam Long userId,
                                            @RequestParam String message,
-                                           @RequestParam NotificationCategory category) {
-        return service.createNotification(userId, message, category);
+                                           @RequestParam NotificationCategory category,
+                                           @RequestParam ApplicationStatus status) {
+        return service.createNotification(userId, message, category, status);
     }
 
     @GetMapping("/{userId}")
