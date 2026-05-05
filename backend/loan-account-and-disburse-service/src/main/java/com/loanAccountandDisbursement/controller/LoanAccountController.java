@@ -29,4 +29,9 @@ public class LoanAccountController {
 
         return service.getLoanAccount(id);
     }
+
+    @GetMapping("/internal/{id}")
+    public LoanAccount getLoanAccountInternal(@PathVariable Long id) {
+        return service.getLoanAccount(id);
+    }
 }

@@ -40,7 +40,7 @@ public class SecurityConfig {
 
                         // ── Actuator ──────────────────────────────────────
                         .requestMatchers("/actuator/**").permitAll()
-
+                        .requestMatchers("/api/v1/applications/internal/**").authenticated()
                         // ── Customers ─────────────────────────────────────
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/customers/**").hasAnyRole("BRANCH_OFFICER", "ADMIN")
@@ -60,7 +60,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT,
                                 "/api/v1/applications/**").hasAnyRole("BRANCH_OFFICER", "ADMIN")
                         .requestMatchers(HttpMethod.PATCH,
-                                "/api/v1/applications/**").hasAnyRole("BRANCH_OFFICER", "ADMIN")
+                                "/api/v1/applications/**").hasAnyRole("BRANCH_OFFICER", "ADMIN", "APPROVER")
                         .requestMatchers(HttpMethod.DELETE,
                                 "/api/v1/applications/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET,

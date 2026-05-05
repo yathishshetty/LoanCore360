@@ -32,19 +32,26 @@ public class SecurityConfig {
 
                         // ── Actuator ──────────────────────────────────────
                         .requestMatchers("/actuator/**").permitAll()
-
+                        .requestMatchers("/loanaccount/internal/**").authenticated()
                         // ── Loan Account ──────────────────────────────────
-                        // Operations creates accounts, Admin oversees
+                        // OPERATIONS creates accounts
+                        // ADMIN + OPERATIONS read for oversight and reconciliation
                         .requestMatchers(HttpMethod.POST,
-                                "/loanaccount/**").hasAnyRole("OPERATIONS")
+                                "/loanaccount/**").hasRole("OPERATIONS")
                         .requestMatchers(HttpMethod.GET,
-                                "/loanaccount/**").hasAnyRole("OPERATIONS")
+                                "/loanaccount/**").hasAnyRole("OPERATIONS", "ADMIN")
+                        // Status updates — OPERATIONS manages lifecycle
+                        // (auto-close, NPA flip via internal Feign also uses OPERATIONS token)
+                        .requestMatchers(HttpMethod.PATCH,
+                                "/loanaccount/**").hasAnyRole("OPERATIONS", "ADMIN")
 
                         // ── Disbursement ──────────────────────────────────
-                        // Operations initiates disbursement
-                        // Admin can override
+                        // OPERATIONS initiates disbursements
+                        // ADMIN + OPERATIONS read for oversight
                         .requestMatchers(HttpMethod.POST,
-                                "/disbursement/**").hasAnyRole("OPERATIONS")
+                                "/disbursement/**").hasRole("OPERATIONS")
+                        .requestMatchers(HttpMethod.GET,
+                                "/disbursement/**").hasAnyRole("OPERATIONS", "ADMIN")
 
                         // ── Everything else authenticated ──────────────────
                         .anyRequest().authenticated()

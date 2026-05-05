@@ -9,6 +9,7 @@ import com.loancore360.m22.dto.response.EligibilityResponse;
 import com.loancore360.m22.dto.response.LoanApplicationResponse;
 import com.loancore360.m22.dto.response.LoanDocumentResponse;
 import com.loancore360.m22.service.LoanApplicationService;
+import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -148,5 +149,13 @@ public class LoanApplicationController {
             @PathVariable Long id) {
         applicationService.deleteApplication(id);
         return ResponseEntity.ok(ApiResponse.ok("Application deleted successfully", null));
+    }
+
+    @Hidden
+    @GetMapping("/internal/{id}")
+    public ResponseEntity<ApiResponse<LoanApplicationResponse>> getApplicationInternal(
+            @PathVariable Long id) {
+        return ResponseEntity.ok(
+                ApiResponse.ok(applicationService.getApplicationByIdInternal(id)));
     }
 }
