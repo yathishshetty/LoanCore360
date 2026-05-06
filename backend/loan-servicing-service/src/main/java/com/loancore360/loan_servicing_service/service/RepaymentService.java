@@ -50,7 +50,7 @@ public class RepaymentService {
         // Auto-reconcile schedule
         if (request.getComponent() == RepaymentComponent.PRINCIPAL
                 || request.getComponent() == RepaymentComponent.INTEREST) {
-            reconcileSchedule(request.getLoanAccountId(), request.getAmount());
+            reconcileSchedule(request.getLoanAccountId(), getTotalRepaidAmount(request.getLoanAccountId()));
         }
 
         // Post CREDIT entry to GL — money flows IN from customer
@@ -107,22 +107,26 @@ public class RepaymentService {
         return repaymentRepository.sumSuccessfulRepaymentsByLoan(loanAccountId);
     }
 
-    private void reconcileSchedule(Long loanAccountId, BigDecimal paidAmount) {
-        List<RepaymentSchedule> unpaid = scheduleRepository
+    private void reconcileSchedule(Long loanAccountId, BigDecimal totalPaid) {
+        List<RepaymentSchedule> allSchedules = scheduleRepository
                 .findByLoanAccountIdOrderByInstallmentNo(loanAccountId)
                 .stream()
-                .filter(s -> s.getStatus() == ScheduleStatus.DUE
-                        || s.getStatus() == ScheduleStatus.OVERDUE)
                 .sorted(Comparator.comparing(RepaymentSchedule::getInstallmentNo))
                 .toList();
 
-        for (RepaymentSchedule schedule : unpaid) {
-            if (paidAmount.compareTo(schedule.getTotalDue()) >= 0) {
-                schedule.setStatus(ScheduleStatus.PAID);
-                scheduleRepository.save(schedule);
-                paidAmount = paidAmount.subtract(schedule.getTotalDue());
-            } else {
-                break;
+        BigDecimal remaining = totalPaid;
+        for (RepaymentSchedule schedule : allSchedules) {
+            if (schedule.getStatus() == ScheduleStatus.PAID) {
+                remaining = remaining.subtract(schedule.getTotalDue());
+            } else if (schedule.getStatus() == ScheduleStatus.DUE
+                    || schedule.getStatus() == ScheduleStatus.OVERDUE) {
+                if (remaining.compareTo(schedule.getTotalDue()) >= 0) {
+                    schedule.setStatus(ScheduleStatus.PAID);
+                    scheduleRepository.save(schedule);
+                    remaining = remaining.subtract(schedule.getTotalDue());
+                } else {
+                    break;
+                }
             }
         }
 

@@ -126,4 +126,33 @@ public class CollectionsService {
         }
         return history;
     }
+
+    // ── Chain: Mark delinquency record as CLOSED and notify loan-account service ─
+    public DelinquencyResponseDTO markLoanAsClosed(Long loanId) {
+        DelinquencyRecord entity = delinquencyRepository.findByLoanAccountId(loanId)
+                .orElse(new DelinquencyRecord());
+
+        entity.setLoanAccountId(loanId);
+        entity.setDaysPastDue(0);
+        entity.setBucket("CLOSED");
+        entity.setStatus(Status.CLOSED);
+
+        DelinquencyRecord saved = delinquencyRepository.save(entity);
+
+        try {
+            loanAccountClient.updateLoanStatus(loanId, new LoanAccountStatusRequest("CLOSED"));
+            log.info("Loan account {} marked as CLOSED", loanId);
+        } catch (Exception e) {
+            log.error("Failed to notify loan-account service for closure of loan {} — {}",
+                    loanId, e.getMessage());
+        }
+
+        return DelinquencyResponseDTO.builder()
+                .loanId(saved.getLoanAccountId())
+                .dpd(saved.getDaysPastDue())
+                .currentBucket(saved.getBucket())
+                .accountStatus(saved.getStatus())
+                .message("Loan account has been marked as CLOSED")
+                .build();
+    }
 }

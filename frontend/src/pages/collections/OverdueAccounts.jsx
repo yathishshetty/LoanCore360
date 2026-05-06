@@ -14,7 +14,7 @@ const OverdueAccounts = () => {
   const [selected, setSelected] = useState(null);
   const [showAction, setShowAction] = useState(false);
   const [formData, setFormData] = useState({
-    actionType: 'Call',
+    actionType: 'CALL',
     notes: '',
   });
 
@@ -36,13 +36,14 @@ const OverdueAccounts = () => {
   const handleAction = async (e) => {
     e.preventDefault();
     try {
-      await collectionsApi.recordAction(selected.loanAccountId, {
-        ...formData,
-        actionDate: new Date().toISOString(),
+      await collectionsApi.recordAction({
+        loanAccountId: selected.loanAccountId,
+        actionType: formData.actionType,
+        notes: formData.notes,
       });
       toast.success('Action recorded');
       setShowAction(false);
-      setFormData({ actionType: 'Call', notes: '' });
+      setFormData({ actionType: 'CALL', notes: '' });
       fetch();
     } catch {
       // handled
@@ -139,10 +140,10 @@ const OverdueAccounts = () => {
               value={formData.actionType}
               onChange={(e) => setFormData({ ...formData, actionType: e.target.value })}
             >
-              <option value="Call">Phone Call</option>
-              <option value="Visit">Field Visit</option>
-              <option value="Email">Email</option>
-              <option value="Notice">Legal Notice</option>
+              <option value="CALL">Phone Call</option>
+              <option value="VISIT">Field Visit</option>
+              <option value="EMAIL">Email</option>
+              <option value="NOTICE">Legal Notice</option>
             </select>
           </div>
           <div className="form-group">

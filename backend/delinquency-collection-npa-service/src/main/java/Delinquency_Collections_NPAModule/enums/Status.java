@@ -1,8 +1,9 @@
 package Delinquency_Collections_NPAModule.enums;
 
 public enum Status {
-    // Active, Resolved, NPA
+    // Active, Resolved, NPA, Closed
     ACTIVE,
     RESOLVED,
-    NPA
+    NPA,
+    CLOSED  // Loan account has been fully settled and closed
 }

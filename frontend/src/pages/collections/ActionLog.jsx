@@ -5,24 +5,35 @@ import EmptyState from '../../components/common/EmptyState';
 import { formatDateTime } from '../../utils/helpers';
 import { toast } from 'react-toastify';
 
+const ACTION_LABEL = {
+  CALL: 'Phone Call',
+  VISIT: 'Field Visit',
+  EMAIL: 'Email',
+  NOTICE: 'Legal Notice',
+};
+
 const ActionLog = () => {
-  const [loanAccountId, setLoanAccountId] = useState('');
+  const [loanId, setLoanId] = useState('');
   const [actions, setActions] = useState([]);
+  const [searched, setSearched] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const loadActions = async () => {
-    if (!loanAccountId) {
-      toast.error('Enter a loan account ID');
+  const loadHistory = async () => {
+    if (!loanId) {
+      toast.error('Enter a Loan ID');
       return;
     }
     setLoading(true);
+    setSearched(false);
     try {
-      const data = await collectionsApi.getActions(loanAccountId);
+      const data = await collectionsApi.getHistory(loanId);
       setActions(data || []);
-    } catch {
+    } catch (err) {
+      // 404 means no history yet — not a real error
       setActions([]);
     } finally {
       setLoading(false);
+      setSearched(true);
     }
   };
 
@@ -30,6 +41,7 @@ const ActionLog = () => {
     <div>
       <div className="page-header">
         <h1 className="page-title">Collection Action Log</h1>
+        <p className="page-subtitle">View all collection actions recorded against a loan</p>
       </div>
 
       <div className="card">
@@ -39,30 +51,35 @@ const ActionLog = () => {
             <input
               type="number"
               className="form-control"
-              value={loanAccountId}
-              onChange={(e) => setLoanAccountId(e.target.value)}
+              placeholder="e.g. 2"
+              value={loanId}
+              onChange={(e) => setLoanId(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && loadHistory()}
             />
           </div>
           <div className="form-group" style={{ display: 'flex', alignItems: 'flex-end' }}>
-            <button className="btn btn-primary" onClick={loadActions} disabled={loading}>
-              {loading ? 'Loading...' : 'Load Actions'}
+            <button className="btn btn-primary" onClick={loadHistory} disabled={loading}>
+              {loading ? 'Loading...' : 'Load History'}
             </button>
           </div>
         </div>
       </div>
 
-      {actions.length > 0 ? (
+      {searched && actions.length === 0 && (
+        <EmptyState icon="📞" title="No actions recorded" description={`No collection actions found for Loan ID ${loanId}.`} />
+      )}
+
+      {actions.length > 0 && (
         <div className="card">
-          <h3 className="card-title">Action History</h3>
+          <h3 className="card-title">Action History — Loan ID {loanId}</h3>
           <div className="table-container">
             <table className="table">
               <thead>
                 <tr>
                   <th>Action ID</th>
-                  <th>Date</th>
-                  <th>Type</th>
+                  <th>Date &amp; Time</th>
+                  <th>Action Type</th>
                   <th>Notes</th>
-                  <th>By</th>
                 </tr>
               </thead>
               <tbody>
@@ -70,19 +87,16 @@ const ActionLog = () => {
                   <tr key={a.actionId}>
                     <td>#{a.actionId}</td>
                     <td>{formatDateTime(a.actionDate)}</td>
-                    <td><Badge status="Initiated" label={a.actionType} /></td>
+                    <td>
+                      <Badge status="Initiated" label={ACTION_LABEL[a.actionType] || a.actionType} />
+                    </td>
                     <td>{a.notes}</td>
-                    <td>{a.officerName || '-'}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         </div>
-      ) : (
-        loanAccountId && !loading && (
-          <EmptyState icon="📞" title="No actions recorded" />
-        )
       )}
     </div>
   );

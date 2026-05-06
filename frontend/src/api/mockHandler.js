@@ -454,6 +454,85 @@ export const mockHandler = async (config) => {
   }
 
   // ==================== COLLECTIONS ====================
+
+  // ── Backend-aligned endpoints (delinquency-collection-npa-service) ──────────
+
+  // POST /collections/sync-status/:loanId?dpd=
+  m = matchPath(url, '/collections/sync-status/:loanId');
+  if (m && method === 'post') {
+    const dpd = parseInt(params.dpd || 0);
+    const loanId = parseInt(m.loanId);
+    let bucket, status;
+    if (dpd <= 30) { bucket = '0-30'; status = 'ACTIVE'; }
+    else if (dpd <= 60) { bucket = '31-60'; status = 'ACTIVE'; }
+    else if (dpd <= 90) { bucket = '61-90'; status = 'ACTIVE'; }
+    else { bucket = '90+'; status = 'NPA'; }
+
+    const existing = db.filter('delinquency', (d) => d.loanAccountId === loanId)[0];
+    if (existing) {
+      db.update('delinquency', 'delinquencyId', existing.delinquencyId, {
+        daysPastDue: dpd,
+        bucket,
+        status,
+      });
+    } else {
+      const account = db.findById('loanAccounts', 'loanAccountId', loanId);
+      db.insert('delinquency', {
+        delinquencyId: db.nextId('delinquency'),
+        loanAccountId: loanId,
+        loanNumber: account?.loanNumber || `LN${String(loanId).padStart(8, '0')}`,
+        customerName: account?.customerName || 'Unknown',
+        phone: '',
+        daysPastDue: dpd,
+        bucket,
+        overdueAmount: account?.emiAmount || 0,
+        status,
+        lastActionDate: null,
+      });
+    }
+    return ok({
+      loanId,
+      dpd,
+      currentBucket: bucket,
+      accountStatus: status,
+      message: `Delinquency status updated. Bucket assigned: ${bucket}`,
+    });
+  }
+
+  // POST /collections/actions  (flat body: { loanAccountId, actionType, notes })
+  if (url === '/collections/actions' && method === 'post') {
+    const action = {
+      actionId: db.nextId('collectionActions'),
+      loanAccountId: parseInt(data.loanAccountId),
+      actionType: data.actionType,
+      notes: data.notes,
+      actionDate: new Date().toISOString(),
+    };
+    db.insert('collectionActions', action);
+    // Reflect last action date on the delinquency record
+    const rec = db.filter('delinquency', (d) => d.loanAccountId === parseInt(data.loanAccountId))[0];
+    if (rec) {
+      db.update('delinquency', 'delinquencyId', rec.delinquencyId, {
+        lastActionDate: action.actionDate,
+      });
+    }
+    return ok('Collection action recorded successfully');
+  }
+
+  // GET /collections/history/:loanId
+  m = matchPath(url, '/collections/history/:loanId');
+  if (m && method === 'get') {
+    const history = db.filter(
+      'collectionActions',
+      (a) => a.loanAccountId === parseInt(m.loanId)
+    );
+    if (history.length === 0)
+      return err(404, `No collection history found for Loan ID: ${m.loanId}`);
+    return ok(history);
+  }
+
+  // ── Legacy / display endpoints (no direct backend counterpart) ────────────────
+
   if (url === '/collections/delinquency' && method === 'get') {
     return ok(db.getAll('delinquency'));
   }

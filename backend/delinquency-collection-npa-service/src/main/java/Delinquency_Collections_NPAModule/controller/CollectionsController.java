@@ -38,4 +38,11 @@ public class CollectionsController {
         List<CollectionAction> history = collectionsService.getHistory(loanId);
         return ResponseEntity.ok(history);
     }
+
+    // Mark a loan account as CLOSED — settles delinquency record and notifies loan-account service
+    @PostMapping("/close/{loanId}")
+    public ResponseEntity<DelinquencyResponseDTO> closeLoan(@PathVariable Long loanId) {
+        DelinquencyResponseDTO response = collectionsService.markLoanAsClosed(loanId);
+        return ResponseEntity.ok(response);
+    }
 }
