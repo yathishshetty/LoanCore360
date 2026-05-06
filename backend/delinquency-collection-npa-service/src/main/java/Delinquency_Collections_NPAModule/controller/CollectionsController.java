@@ -17,13 +17,12 @@ public class CollectionsController {
     @Autowired
     private CollectionsService collectionsService;
 
-    // Sync Bucket Status
+    // ── Chain 6: Sync DPD from real schedule — no manual dpd param ───────────
     @PostMapping("/sync-status/{loanId}")
     public ResponseEntity<DelinquencyResponseDTO> syncStatus(
-            @PathVariable Long loanId,
-            @RequestParam Integer dpd) {
-
-        DelinquencyResponseDTO response = collectionsService.updateBucketMovement(loanId, dpd);
+            @PathVariable Long loanId) {
+        DelinquencyResponseDTO response =
+                collectionsService.syncBucketFromSchedule(loanId);
         return ResponseEntity.ok(response);
     }
 

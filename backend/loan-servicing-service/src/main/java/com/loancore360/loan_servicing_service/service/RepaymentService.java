@@ -125,6 +125,26 @@ public class RepaymentService {
                 break;
             }
         }
+
+        // ── Chain 5: Check if all installments are PAID ───────────────────────
+        long remainingUnpaid = scheduleRepository
+                .findByLoanAccountIdOrderByInstallmentNo(loanAccountId)
+                .stream()
+                .filter(s -> s.getStatus() == ScheduleStatus.DUE
+                        || s.getStatus() == ScheduleStatus.OVERDUE)
+                .count();
+
+        if (remainingUnpaid == 0) {
+            try {
+                loanAccountClient.updateLoanStatus(loanAccountId,
+                        new LoanStatusUpdateRequest("CLOSED"));
+                log.info("Loan account {} auto-closed — all installments paid",
+                        loanAccountId);
+            } catch (Exception e) {
+                log.error("Failed to auto-close loan account {} — {}",
+                        loanAccountId, e.getMessage());
+            }
+        }
     }
 
     private RepaymentResponse toResponse(Repayment repayment) {
@@ -160,4 +180,5 @@ public class RepaymentService {
                     "Cannot record repayment for NPA loan account: " + loanAccountId);
         }
     }
+
 }
