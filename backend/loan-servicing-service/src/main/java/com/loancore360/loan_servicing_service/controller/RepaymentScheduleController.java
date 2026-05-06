@@ -89,4 +89,10 @@ public class RepaymentScheduleController {
         int count = scheduleService.markOverdueInstallments();
         return ResponseEntity.ok(ApiResponse.success(count + " installment(s) marked as OVERDUE", null));
     }
+
+    @GetMapping("/internal/loan/{loanAccountId}")
+    public List<RepaymentScheduleResponse> getScheduleInternal(
+            @PathVariable Long loanAccountId) {
+        return scheduleService.getScheduleByLoan(loanAccountId);
+    }
 }

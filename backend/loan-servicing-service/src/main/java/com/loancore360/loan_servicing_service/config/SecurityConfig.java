@@ -32,6 +32,7 @@ public class SecurityConfig {
 
                         // ── Actuator ──────────────────────────────────────
                         .requestMatchers("/actuator/**").permitAll()
+                        .requestMatchers("/api/v1/schedules/internal/**").authenticated()
 
                         // ── Repayments ────────────────────────────────────
                         // OPERATIONS records and manages repayments

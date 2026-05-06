@@ -41,7 +41,14 @@ public class LoanAccountServiceImpl implements LoanAccountService {
                     "Loan account can only be created for APPROVED applications. " +
                             "Current status: " + application.getStatus());
         }
-
+        if (dto.getSanctionedAmount()
+                .compareTo(application.getRequestedAmount()) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Sanctioned amount " + dto.getSanctionedAmount()
+                            + " cannot exceed requested amount "
+                            + application.getRequestedAmount()
+                            + " for application: " + dto.getApplicationId());
+        }
         // ── Validate: No duplicate account for same application ───────────────
         if (loanRepo.findByApplicationId(dto.getApplicationId()).isPresent()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -106,5 +113,41 @@ public class LoanAccountServiceImpl implements LoanAccountService {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Unable to verify application. Try again later."); // → 503
         }
+    }
+
+    @Override
+    public LoanAccount updateStatus(Long id, String status) {
+        LoanAccount loan = loanRepo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Loan account not found: " + id));
+
+        LoanStatus currentStatus = loan.getStatus();
+        LoanStatus newStatus;
+
+        try {
+            newStatus = LoanStatus.valueOf(status);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Invalid loan status: " + status);
+        }
+
+        // ── Validate: only ACTIVE loans can be transitioned ──────────────────
+        if (currentStatus != LoanStatus.ACTIVE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Cannot update status of a " + currentStatus + " loan account: " + id
+                            + ". Only ACTIVE loans can be transitioned.");
+        }
+
+        // ── Validate: only valid target statuses allowed ──────────────────────
+        if (newStatus != LoanStatus.CLOSED && newStatus != LoanStatus.NPA) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Invalid status transition. ACTIVE loan can only move to CLOSED or NPA.");
+        }
+
+        loan.setStatus(newStatus);
+        LoanAccount updated = loanRepo.save(loan);
+        log.info("Loan account {} status updated from {} to {}",
+                id, currentStatus, newStatus);
+        return updated;
     }
 }
