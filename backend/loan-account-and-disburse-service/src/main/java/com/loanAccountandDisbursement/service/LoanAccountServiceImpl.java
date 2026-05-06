@@ -121,15 +121,33 @@ public class LoanAccountServiceImpl implements LoanAccountService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Loan account not found: " + id));
 
+        LoanStatus currentStatus = loan.getStatus();
+        LoanStatus newStatus;
+
         try {
-            loan.setStatus(LoanStatus.valueOf(status));
+            newStatus = LoanStatus.valueOf(status);
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Invalid loan status: " + status);
         }
 
+        // ── Validate: only ACTIVE loans can be transitioned ──────────────────
+        if (currentStatus != LoanStatus.ACTIVE) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Cannot update status of a " + currentStatus + " loan account: " + id
+                            + ". Only ACTIVE loans can be transitioned.");
+        }
+
+        // ── Validate: only valid target statuses allowed ──────────────────────
+        if (newStatus != LoanStatus.CLOSED && newStatus != LoanStatus.NPA) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Invalid status transition. ACTIVE loan can only move to CLOSED or NPA.");
+        }
+
+        loan.setStatus(newStatus);
         LoanAccount updated = loanRepo.save(loan);
-        log.info("Loan account {} status updated to {}", id, status);
+        log.info("Loan account {} status updated from {} to {}",
+                id, currentStatus, newStatus);
         return updated;
     }
 }

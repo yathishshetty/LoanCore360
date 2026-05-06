@@ -1,8 +1,10 @@
 package Delinquency_Collections_NPAModule.service;
 
+import Delinquency_Collections_NPAModule.client.LoanAccountClient;
 import Delinquency_Collections_NPAModule.client.LoanServicingClient;
 import Delinquency_Collections_NPAModule.dto.CollectionActionRequest;
 import Delinquency_Collections_NPAModule.dto.DelinquencyResponseDTO;
+import Delinquency_Collections_NPAModule.dto.LoanAccountStatusRequest;
 import Delinquency_Collections_NPAModule.dto.RepaymentScheduleResponse;
 import Delinquency_Collections_NPAModule.entity.CollectionAction;
 import Delinquency_Collections_NPAModule.entity.DelinquencyRecord;
@@ -28,6 +30,7 @@ public class CollectionsService {
     private final DelinquencyRepository delinquencyRepository;
     private final CollectionActionRepository collectionActionRepository;
     private final LoanServicingClient loanServicingClient;
+    private final LoanAccountClient loanAccountClient;
 
     // ── Chain 6: Calculate DPD from real schedule data ────────────────────────
     public DelinquencyResponseDTO syncBucketFromSchedule(Long loanAccountId) {
@@ -80,6 +83,16 @@ public class CollectionsService {
         } else {
             entity.setBucket("90+");
             entity.setStatus(Status.NPA);
+
+            // ── Chain 7: DPD > 90 → flip LoanAccount to NPA ──────────────────
+            try {
+                loanAccountClient.updateLoanStatus(loanId,
+                        new LoanAccountStatusRequest("NPA"));
+                log.info("Loan account {} flipped to NPA — DPD={}", loanId, dpd);
+            } catch (Exception e) {
+                log.error("Failed to flip loan account {} to NPA — {}",
+                        loanId, e.getMessage());
+            }
         }
 
         DelinquencyRecord savedEntity = delinquencyRepository.save(entity);

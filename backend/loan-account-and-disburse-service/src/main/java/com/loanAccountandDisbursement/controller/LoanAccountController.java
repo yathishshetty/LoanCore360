@@ -37,6 +37,12 @@ public class LoanAccountController {
                                     @RequestBody StatusUpdateRequest request) {
         return service.updateStatus(id, request.getStatus());
     }
+    // ── Chain 7 — internal NPA flip from delinquency-service ─────────────────
+    @PostMapping("/internal/{id}/status")
+    public LoanAccount updateStatusInternal(@PathVariable Long id,
+                                            @RequestBody StatusUpdateRequest request) {
+        return service.updateStatus(id, request.getStatus());
+    }
 
     @GetMapping("/internal/{id}")
     public LoanAccount getLoanAccountInternal(@PathVariable Long id) {
