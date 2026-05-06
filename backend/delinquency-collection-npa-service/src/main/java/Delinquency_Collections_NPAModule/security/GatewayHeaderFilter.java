@@ -16,6 +16,13 @@ import java.util.List;
 @Component
 public class GatewayHeaderFilter extends OncePerRequestFilter {
 
+    // ── ThreadLocal stores raw JWT for outgoing Feign calls ───────────────────
+    private static final ThreadLocal<String> CURRENT_TOKEN = new ThreadLocal<>();
+
+    public static String getCurrentToken() {
+        return CURRENT_TOKEN.get();
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
@@ -27,18 +34,29 @@ public class GatewayHeaderFilter extends OncePerRequestFilter {
         String username = request.getHeader("X-Username");
 
         if (userId != null && role != null) {
+            // ── Gateway path — X-Role headers set by gateway ──────────────
             UsernamePasswordAuthenticationToken auth =
                     new UsernamePasswordAuthenticationToken(
-                            username,
-                            null,
+                            username, null,
                             List.of(new SimpleGrantedAuthority("ROLE_" + role))
                     );
             SecurityContextHolder.getContext().setAuthentication(auth);
             request.setAttribute("userId", Long.parseLong(userId));
             request.setAttribute("role", role);
             request.setAttribute("username", username);
+
+            // Store raw JWT for outgoing Feign calls
+            String authHeader = request.getHeader("Authorization");
+            if (authHeader != null && authHeader.startsWith("Bearer ")) {
+                CURRENT_TOKEN.set(authHeader.substring(7));
+            }
         }
 
-        chain.doFilter(request, response);
+        try {
+            chain.doFilter(request, response);
+        } finally {
+            // Always clear ThreadLocal to prevent memory leaks
+            CURRENT_TOKEN.remove();
+        }
     }
 }
