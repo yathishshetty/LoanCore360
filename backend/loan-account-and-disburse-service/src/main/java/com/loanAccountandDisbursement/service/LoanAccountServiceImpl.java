@@ -41,7 +41,14 @@ public class LoanAccountServiceImpl implements LoanAccountService {
                     "Loan account can only be created for APPROVED applications. " +
                             "Current status: " + application.getStatus());
         }
-
+        if (dto.getSanctionedAmount()
+                .compareTo(application.getRequestedAmount()) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Sanctioned amount " + dto.getSanctionedAmount()
+                            + " cannot exceed requested amount "
+                            + application.getRequestedAmount()
+                            + " for application: " + dto.getApplicationId());
+        }
         // ── Validate: No duplicate account for same application ───────────────
         if (loanRepo.findByApplicationId(dto.getApplicationId()).isPresent()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -106,5 +113,23 @@ public class LoanAccountServiceImpl implements LoanAccountService {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Unable to verify application. Try again later."); // → 503
         }
+    }
+
+    @Override
+    public LoanAccount updateStatus(Long id, String status) {
+        LoanAccount loan = loanRepo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Loan account not found: " + id));
+
+        try {
+            loan.setStatus(LoanStatus.valueOf(status));
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Invalid loan status: " + status);
+        }
+
+        LoanAccount updated = loanRepo.save(loan);
+        log.info("Loan account {} status updated to {}", id, status);
+        return updated;
     }
 }
