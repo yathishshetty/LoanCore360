@@ -1,4 +1,4 @@
-package com.Loan360.Notification.controller;
+package com.Loan360.Notification.Controller;
 
 import com.Loan360.Notification.entity.Notification;
 import com.Loan360.Notification.enums.ApplicationStatus;

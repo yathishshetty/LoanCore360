@@ -31,7 +31,7 @@ public class SecurityConfig {
 
                         // ── Actuator ──────────────────────────────────────
                         .requestMatchers("/actuator/**").permitAll()
-
+                        .requestMatchers("/appraisal/internal/**").authenticated()
                         // ── Credit Appraisal — APPROVER only ─────────────
                         .requestMatchers("/appraisal/**").hasRole("APPROVER")
 

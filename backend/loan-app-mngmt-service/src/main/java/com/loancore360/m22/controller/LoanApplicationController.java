@@ -158,4 +158,14 @@ public class LoanApplicationController {
         return ResponseEntity.ok(
                 ApiResponse.ok(applicationService.getApplicationByIdInternal(id)));
     }
+
+    @Hidden
+    @PatchMapping("/internal/{id}/status")
+    public ResponseEntity<ApiResponse<LoanApplicationResponse>> updateApplicationStatusInternal(
+            @PathVariable Long id,
+            @RequestBody InternalStatusUpdateRequest request) {
+        return ResponseEntity.ok(
+                ApiResponse.ok("Status updated internally",
+                        applicationService.updateApplicationStatusInternal(id, request)));
+    }
 }
