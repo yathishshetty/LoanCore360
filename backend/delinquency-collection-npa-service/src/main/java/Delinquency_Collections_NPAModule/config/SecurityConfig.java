@@ -32,7 +32,8 @@ public class SecurityConfig {
 
                         // ── Actuator ──────────────────────────────────────
                         .requestMatchers("/actuator/**").permitAll()
-
+                        // ── Internal Analytics ────────────────────────────
+                        .requestMatchers("/api/collections/internal/**").authenticated()
                         // ── Collections — COLLECTIONS owns this module ────
                         // Sync bucket status, log actions, view history
                         .requestMatchers("/api/collections/**").hasRole("COLLECTIONS")

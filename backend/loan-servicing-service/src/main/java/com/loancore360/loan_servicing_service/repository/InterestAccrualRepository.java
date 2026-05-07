@@ -21,4 +21,7 @@ public interface InterestAccrualRepository extends JpaRepository<InterestAccrual
     BigDecimal sumAccruedInterestByLoan(@Param("loanAccountId") Long loanAccountId);
 
     boolean existsByLoanAccountIdAndPeriodStartAndPeriodEnd(Long loanAccountId, LocalDate periodStart, LocalDate periodEnd);
+    // ── Analytics ─────────────────────────────────────────────────────────────
+    @Query("SELECT COALESCE(SUM(ia.interestAmount), 0) FROM InterestAccrual ia WHERE ia.periodStart >= :from AND ia.periodEnd <= :to")
+    BigDecimal sumAccruedInterestBetween(@Param("from") LocalDate from, @Param("to") LocalDate to);
 }
