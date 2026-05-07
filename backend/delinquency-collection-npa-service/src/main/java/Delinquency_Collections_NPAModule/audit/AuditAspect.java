@@ -23,7 +23,8 @@ public class AuditAspect {
     }
 
     @AfterReturning(
-            pointcut = "execution(* Delinquency_Collections_NPAModule.controller.*.*(..))"
+            pointcut = "execution(* com.loanAccountandDisbursement.controller.*.*(..)) " +
+                    "&& !execution(* com.loanAccountandDisbursement.controller.AnalyticsInternalController.*(..))"
     )
     public void audit(JoinPoint joinPoint) {
         try {
