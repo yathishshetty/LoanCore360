@@ -22,4 +22,7 @@ public interface RepaymentRepository extends JpaRepository<Repayment, Long> {
 
     @Query("SELECT COALESCE(SUM(r.amount), 0) FROM Repayment r WHERE r.loanAccountId = :loanAccountId AND r.status = 'SUCCESS'")
     BigDecimal sumSuccessfulRepaymentsByLoan(@Param("loanAccountId") Long loanAccountId);
+    // ── Analytics ─────────────────────────────────────────────────────────────
+    @Query("SELECT COALESCE(SUM(r.amount), 0) FROM Repayment r WHERE r.paidDate BETWEEN :from AND :to AND r.status = 'SUCCESS'")
+    BigDecimal sumCollectedBetween(@Param("from") LocalDate from, @Param("to") LocalDate to);
 }
