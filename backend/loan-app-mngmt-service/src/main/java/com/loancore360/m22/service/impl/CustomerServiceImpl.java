@@ -15,6 +15,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.time.LocalDate;
 import java.time.Period;
@@ -36,7 +38,12 @@ public class CustomerServiceImpl implements CustomerService {
     @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "createCustomerFallback")
     public CustomerResponse createCustomer(CustomerRequest request) {
         if (customerRepository.existsByContactInfo(request.contactInfo())) {
-            throw new BusinessException("A customer with contact info '" + request.contactInfo() + "' already exists");
+            throw new BusinessException(
+                    "A customer with contact info '" + request.contactInfo() + "' already exists");
+        }
+        if (request.userId() != null && customerRepository.existsByUserId(request.userId())) {
+            throw new BusinessException(
+                    "User ID " + request.userId() + " is already linked to another customer");
         }
         Customer customer = Customer.builder()
                 .name(request.name())
@@ -45,24 +52,90 @@ public class CustomerServiceImpl implements CustomerService {
                 .kycStatus(request.kycStatus())
                 .segment(request.segment())
                 .customerStatus(CustomerStatus.ACTIVE)
+                .userId(request.userId())
                 .build();
         Customer saved = customerRepository.save(customer);
-        log.info("Created customer with ID {}", saved.getCustomerId());
+        log.info("Created customer {} userId={}", saved.getCustomerId(), saved.getUserId());
         return toResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "linkUserFallback")
+    public CustomerResponse linkUser(Long customerId, Long userId) {
+        Customer customer = findById(customerId);
+        if (customerRepository.existsByUserId(userId)) {
+            throw new BusinessException(
+                    "User ID " + userId + " is already linked to another customer");
+        }
+        customer.setUserId(userId);
+        log.info("Linked userId={} to customerId={}", userId, customerId);
+        return toResponse(customerRepository.save(customer));
+    }
+
+    @Override
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "getMyProfileFallback")
+    @Retry(name = SERVICE_NAME)
+    public CustomerResponse getMyProfile(Long userId) {
+        Customer customer = customerRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "No customer profile linked to your account"));
+        return toResponse(customer);
+    }
+
+    @Override
+    @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "getMyApplicationsFallback")
+    @Retry(name = SERVICE_NAME)
+    public List<LoanApplicationResponse> getMyApplications(Long userId) {
+        Customer customer = customerRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "No customer profile linked to your account"));
+        return loanApplicationRepository
+                .findByCustomerOrderByDateDesc(customer.getCustomerId())
+                .stream()
+                .map(app -> new LoanApplicationResponse(
+                        app.getApplicationId(),
+                        app.getCustomer().getCustomerId(),
+                        app.getCustomer().getName(),
+                        app.getCustomer().getContactInfo(),
+                        app.getProductId(),
+                        app.getRequestedAmount(),
+                        app.getTenureMonths(),
+                        app.getApplicationDate(),
+                        app.getStatus().name(),
+                        app.getRemarks(),
+                        app.getDocuments().size()
+                ))
+                .collect(Collectors.toList());
     }
 
     @Override
     @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "getAllCustomersFallback")
     @Retry(name = SERVICE_NAME)
     public List<CustomerResponse> getAllCustomers() {
-        return customerRepository.findAll().stream().map(this::toResponse).collect(Collectors.toList());
+        return customerRepository.findAll().stream()
+                .map(this::toResponse).collect(Collectors.toList());
     }
 
     @Override
     @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "getCustomerByIdFallback")
     @Retry(name = SERVICE_NAME)
     public CustomerResponse getCustomerById(Long id) {
-        return toResponse(findById(id));
+        Customer customer = findById(id);
+
+        ServletRequestAttributes attrs =
+                (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+        if (attrs != null) {
+            String role = (String) attrs.getRequest().getAttribute("role");
+            if ("CUSTOMER".equals(role)) {
+                Long userId = (Long) attrs.getRequest().getAttribute("userId");
+                if (!userId.equals(customer.getUserId())) {
+                    throw new BusinessException("You can only access your own profile");
+                }
+            }
+        }
+
+        return toResponse(customer);
     }
 
     @Override
@@ -70,7 +143,8 @@ public class CustomerServiceImpl implements CustomerService {
     @Retry(name = SERVICE_NAME)
     public CustomerResponse getCustomerByContactInfo(String contactInfo) {
         return toResponse(customerRepository.findByContactInfo(contactInfo)
-                .orElseThrow(() -> new ResourceNotFoundException("Customer not found with contact: " + contactInfo)));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Customer not found with contact: " + contactInfo)));
     }
 
     @Override
@@ -112,7 +186,8 @@ public class CustomerServiceImpl implements CustomerService {
         Customer customer = findById(id);
         if (!customer.getContactInfo().equals(request.contactInfo())
                 && customerRepository.existsByContactInfo(request.contactInfo())) {
-            throw new BusinessException("Contact info '" + request.contactInfo() + "' is already taken");
+            throw new BusinessException(
+                    "Contact info '" + request.contactInfo() + "' is already taken");
         }
         customer.setName(request.name());
         customer.setDob(request.dob());
@@ -149,7 +224,8 @@ public class CustomerServiceImpl implements CustomerService {
         Customer customer = findById(id);
         long appCount = loanApplicationRepository.countByCustomerId(id);
         if (appCount > 0) {
-            throw new BusinessException("Cannot delete customer with " + appCount + " associated loan application(s)");
+            throw new BusinessException(
+                    "Cannot delete customer with " + appCount + " associated loan application(s)");
         }
         customerRepository.delete(customer);
         log.info("Deleted customer {}", id);
@@ -159,7 +235,21 @@ public class CustomerServiceImpl implements CustomerService {
     @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "getApplicationsByCustomerFallback")
     @Retry(name = SERVICE_NAME)
     public List<LoanApplicationResponse> getApplicationsByCustomer(Long customerId) {
-        findById(customerId);
+        Customer customer = findById(customerId);
+
+        ServletRequestAttributes attrs =
+                (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+        if (attrs != null) {
+            String role = (String) attrs.getRequest().getAttribute("role");
+            if ("CUSTOMER".equals(role)) {
+                Long userId = (Long) attrs.getRequest().getAttribute("userId");
+                // If customer has no linked userId OR userId doesn't match — block
+                if (customer.getUserId() == null || !customer.getUserId().equals(userId)) {
+                    throw new BusinessException("You can only access your own applications");
+                }
+            }
+        }
+
         return loanApplicationRepository.findByCustomerOrderByDateDesc(customerId).stream()
                 .map(app -> new LoanApplicationResponse(
                         app.getApplicationId(),
@@ -183,27 +273,19 @@ public class CustomerServiceImpl implements CustomerService {
     public EligibilityResponse checkCustomerEligibility(Long customerId) {
         Customer customer = findById(customerId);
         List<String> failures = new ArrayList<>();
-
-        if (customer.getCustomerStatus() == CustomerStatus.BLACKLISTED) {
+        if (customer.getCustomerStatus() == CustomerStatus.BLACKLISTED)
             failures.add("Customer is blacklisted");
-        }
-        if (customer.getCustomerStatus() == CustomerStatus.CLOSED) {
+        if (customer.getCustomerStatus() == CustomerStatus.CLOSED)
             failures.add("Customer account is closed");
-        }
-        if (customer.getKycStatus() != KYCStatus.VERIFIED) {
+        if (customer.getKycStatus() != KYCStatus.VERIFIED)
             failures.add("KYC is not verified (current status: " + customer.getKycStatus() + ")");
-        }
         int age = Period.between(customer.getDob(), LocalDate.now()).getYears();
-        if (age < 18) {
-            failures.add("Customer must be at least 18 years old (current age: " + age + ")");
-        }
-        if (age > 70) {
-            failures.add("Customer exceeds maximum eligible age of 70 (current age: " + age + ")");
-        }
-
+        if (age < 18) failures.add("Customer must be at least 18 years old (current age: " + age + ")");
+        if (age > 70) failures.add("Customer exceeds maximum eligible age of 70 (current age: " + age + ")");
         boolean eligible = failures.isEmpty();
         return new EligibilityResponse(eligible, failures,
-                eligible ? "Customer is eligible to apply for a loan" : "Customer is not eligible: " + String.join("; ", failures));
+                eligible ? "Customer is eligible to apply for a loan"
+                        : "Customer is not eligible: " + String.join("; ", failures));
     }
 
     @Override
@@ -233,13 +315,15 @@ public class CustomerServiceImpl implements CustomerService {
 
     private Customer findById(Long id) {
         return customerRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Customer not found with ID: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Customer not found with ID: " + id));
     }
 
     private CustomerResponse toResponse(Customer c) {
         long appCount = loanApplicationRepository.countByCustomerId(c.getCustomerId());
         return new CustomerResponse(
                 c.getCustomerId(),
+                c.getUserId(),
                 c.getName(),
                 c.getDob(),
                 c.getContactInfo(),
@@ -250,85 +334,81 @@ public class CustomerServiceImpl implements CustomerService {
         );
     }
 
-    // ─── CIRCUIT BREAKER FALLBACK METHODS ────────────────────────────────────
+    // ─── CIRCUIT BREAKER FALLBACKS ────────────────────────────────────────────
 
     private CustomerResponse createCustomerFallback(CustomerRequest request, Throwable t) {
-        log.error("Circuit breaker triggered for createCustomer: {}", t.getMessage());
-        throw new BusinessException("Customer service is temporarily unavailable. Please try again later.");
+        log.error("CB createCustomer: {}", t.getMessage());
+        throw new BusinessException("Customer service temporarily unavailable.");
     }
-
+    private CustomerResponse linkUserFallback(Long customerId, Long userId, Throwable t) {
+        log.error("CB linkUser: {}", t.getMessage());
+        if (t instanceof BusinessException) {
+            throw (BusinessException) t;
+        }
+        throw new BusinessException("Customer service temporarily unavailable.");
+    }
+    private CustomerResponse getMyProfileFallback(Long userId, Throwable t) {
+        log.error("CB getMyProfile: {}", t.getMessage());
+        throw new BusinessException("Customer service temporarily unavailable.");
+    }
+    private List<LoanApplicationResponse> getMyApplicationsFallback(Long userId, Throwable t) {
+        log.error("CB getMyApplications: {}", t.getMessage());
+        return Collections.emptyList();
+    }
     private List<CustomerResponse> getAllCustomersFallback(Throwable t) {
-        log.error("Circuit breaker triggered for getAllCustomers: {}", t.getMessage());
-        return Collections.emptyList();
+        log.error("CB getAllCustomers: {}", t.getMessage()); return Collections.emptyList();
     }
-
     private CustomerResponse getCustomerByIdFallback(Long id, Throwable t) {
-        log.error("Circuit breaker triggered for getCustomerById [{}]: {}", id, t.getMessage());
-        throw new BusinessException("Customer service is temporarily unavailable. Please try again later.");
+        log.error("CB getCustomerById [{}]: {}", id, t.getMessage());
+        if (t instanceof BusinessException) throw (BusinessException) t;
+        throw new BusinessException("Customer service temporarily unavailable.");
     }
-
     private CustomerResponse getCustomerByContactInfoFallback(String contactInfo, Throwable t) {
-        log.error("Circuit breaker triggered for getCustomerByContactInfo [{}]: {}", contactInfo, t.getMessage());
-        throw new BusinessException("Customer service is temporarily unavailable. Please try again later.");
+        log.error("CB getCustomerByContactInfo: {}", t.getMessage());
+        throw new BusinessException("Customer service temporarily unavailable.");
     }
-
     private List<CustomerResponse> searchCustomersByNameFallback(String name, Throwable t) {
-        log.error("Circuit breaker triggered for searchCustomersByName [{}]: {}", name, t.getMessage());
-        return Collections.emptyList();
+        log.error("CB searchCustomersByName: {}", t.getMessage()); return Collections.emptyList();
     }
-
     private List<CustomerResponse> getCustomersBySegmentFallback(CustomerSegment segment, Throwable t) {
-        log.error("Circuit breaker triggered for getCustomersBySegment [{}]: {}", segment, t.getMessage());
-        return Collections.emptyList();
+        log.error("CB getCustomersBySegment: {}", t.getMessage()); return Collections.emptyList();
     }
-
     private List<CustomerResponse> getCustomersByKYCStatusFallback(KYCStatus kycStatus, Throwable t) {
-        log.error("Circuit breaker triggered for getCustomersByKYCStatus [{}]: {}", kycStatus, t.getMessage());
-        return Collections.emptyList();
+        log.error("CB getCustomersByKYCStatus: {}", t.getMessage()); return Collections.emptyList();
     }
-
     private List<CustomerResponse> getCustomersByStatusFallback(CustomerStatus status, Throwable t) {
-        log.error("Circuit breaker triggered for getCustomersByStatus [{}]: {}", status, t.getMessage());
-        return Collections.emptyList();
+        log.error("CB getCustomersByStatus: {}", t.getMessage()); return Collections.emptyList();
     }
-
     private CustomerResponse updateCustomerFallback(Long id, CustomerRequest request, Throwable t) {
-        log.error("Circuit breaker triggered for updateCustomer [{}]: {}", id, t.getMessage());
-        throw new BusinessException("Customer service is temporarily unavailable. Please try again later.");
+        log.error("CB updateCustomer [{}]: {}", id, t.getMessage());
+        throw new BusinessException("Customer service temporarily unavailable.");
     }
-
     private CustomerResponse updateKYCStatusFallback(Long id, KYCUpdateRequest request, Throwable t) {
-        log.error("Circuit breaker triggered for updateKYCStatus [{}]: {}", id, t.getMessage());
-        throw new BusinessException("Customer service is temporarily unavailable. Please try again later.");
+        log.error("CB updateKYCStatus [{}]: {}", id, t.getMessage());
+        throw new BusinessException("Customer service temporarily unavailable.");
     }
-
     private CustomerResponse updateCustomerStatusFallback(Long id, CustomerStatus status, Throwable t) {
-        log.error("Circuit breaker triggered for updateCustomerStatus [{}]: {}", id, t.getMessage());
-        throw new BusinessException("Customer service is temporarily unavailable. Please try again later.");
+        log.error("CB updateCustomerStatus [{}]: {}", id, t.getMessage());
+        throw new BusinessException("Customer service temporarily unavailable.");
     }
-
     private void deleteCustomerFallback(Long id, Throwable t) {
-        log.error("Circuit breaker triggered for deleteCustomer [{}]: {}", id, t.getMessage());
-        throw new BusinessException("Customer service is temporarily unavailable. Please try again later.");
+        log.error("CB deleteCustomer [{}]: {}", id, t.getMessage());
+        throw new BusinessException("Customer service temporarily unavailable.");
     }
-
     private List<LoanApplicationResponse> getApplicationsByCustomerFallback(Long customerId, Throwable t) {
-        log.error("Circuit breaker triggered for getApplicationsByCustomer [{}]: {}", customerId, t.getMessage());
+        log.error("CB getApplicationsByCustomer [{}]: {}", customerId, t.getMessage());
+        if (t instanceof BusinessException) throw (BusinessException) t;
         return Collections.emptyList();
     }
-
     private EligibilityResponse checkCustomerEligibilityFallback(Long customerId, Throwable t) {
-        log.error("Circuit breaker triggered for checkCustomerEligibility [{}]: {}", customerId, t.getMessage());
-        throw new BusinessException("Eligibility check is temporarily unavailable. Please try again later.");
+        log.error("CB checkCustomerEligibility [{}]: {}", customerId, t.getMessage());
+        throw new BusinessException("Eligibility check temporarily unavailable.");
     }
-
     private long countCustomersFallback(Throwable t) {
-        log.error("Circuit breaker triggered for countCustomers: {}", t.getMessage());
-        return -1L;
+        log.error("CB countCustomers: {}", t.getMessage()); return -1L;
     }
-
     private Map<String, Object> getCustomerStatisticsFallback(Throwable t) {
-        log.error("Circuit breaker triggered for getCustomerStatistics: {}", t.getMessage());
+        log.error("CB getCustomerStatistics: {}", t.getMessage());
         return Map.of("error", "Statistics temporarily unavailable");
     }
 }

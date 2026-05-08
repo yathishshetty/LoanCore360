@@ -1,6 +1,7 @@
 package com.loancore360.m22.controller;
 
 import com.loancore360.m22.constant.LoanApplicationStatus;
+import com.loancore360.m22.dto.request.InternalStatusUpdateRequest;
 import com.loancore360.m22.dto.request.LoanApplicationRequest;
 import com.loancore360.m22.dto.request.LoanApplicationUpdateRequest;
 import com.loancore360.m22.dto.request.StatusUpdateRequest;

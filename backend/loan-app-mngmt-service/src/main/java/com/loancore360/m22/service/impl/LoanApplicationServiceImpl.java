@@ -218,23 +218,34 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
         LoanApplication saved = applicationRepository.save(app);
         log.info("Application {} submitted", id);
 
-        // ── Auto-trigger appraisal ─────────────────────────────────────────
-        try {
-            ServletRequestAttributes attrs =
-                    (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
-            Long analystId = (attrs != null)
-                    ? (Long) attrs.getRequest().getAttribute("userId")
-                    : null;
-            if (analystId == null) {
-                log.warn("userId missing from request context for application {}", id);
-            }
-            appraisalServiceClient.triggerAppraisal(
-                    new AppraisalTriggerRequest(id, analystId));
-            log.info("Appraisal auto-triggered for application {}", id);
-        } catch (Exception e) {
-            log.error("Appraisal trigger failed for application {} — {}", id, e.getMessage());
-            // Don't fail submission — appraisal can be triggered manually
+        // ── Capture userId NOW before transaction closes ───────────────────
+        ServletRequestAttributes attrs =
+                (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+        Long analystId = (attrs != null)
+                ? (Long) attrs.getRequest().getAttribute("userId")
+                : null;
+        if (analystId == null) {
+            log.warn("userId missing from request context for application {}", id);
         }
+
+        // ── Trigger appraisal AFTER commit so SUBMITTED is visible ────────
+        final Long finalAnalystId = analystId;
+        org.springframework.transaction.support.TransactionSynchronizationManager
+                .registerSynchronization(
+                        new org.springframework.transaction.support.TransactionSynchronization() {
+                            @Override
+                            public void afterCommit() {
+                                try {
+                                    appraisalServiceClient.triggerAppraisal(
+                                            new AppraisalTriggerRequest(id, finalAnalystId));
+                                    log.info("Appraisal auto-triggered for application {}", id);
+                                } catch (Exception e) {
+                                    log.error("Appraisal trigger failed for application {} — {}",
+                                            id, e.getMessage());
+                                }
+                            }
+                        }
+                );
 
         return toResponse(saved);
     }
@@ -519,9 +530,11 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
         LoanApplicationStatus current = app.getStatus();
 
         // Only allow APPROVED or REJECTED from this internal path
-        if (next != LoanApplicationStatus.APPROVED && next != LoanApplicationStatus.REJECTED) {
+        if (next != LoanApplicationStatus.APPROVED
+                && next != LoanApplicationStatus.REJECTED
+                && next != LoanApplicationStatus.UNDER_REVIEW) {
             throw new BusinessException(
-                    "Internal status update only supports APPROVED or REJECTED");
+                    "Internal status update only supports APPROVED, REJECTED or UNDER_REVIEW");
         }
 
         // Validate transition still applies
