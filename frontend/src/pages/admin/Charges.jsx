@@ -1,10 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { productApi } from '../../api/productApi';
+import { productApi, chargeRuleApi } from '../../api/productApi';
 import Loader from '../../components/common/Loader';
 import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
 import { formatCurrency } from '../../utils/helpers';
+import { CHARGE_TYPES, CHARGE_MODES } from '../../utils/constants';
 import { toast } from 'react-toastify';
+
+const blank = {
+  chargeType: 'PROCESSING',
+  amount: '',
+  mode: 'FLAT',
+};
 
 const Charges = () => {
   const [products, setProducts] = useState([]);
@@ -12,19 +19,17 @@ const Charges = () => {
   const [charges, setCharges] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
-  const [formData, setFormData] = useState({
-    chargeType: 'Processing',
-    amount: '',
-    mode: 'Flat',
-  });
+  const [editing, setEditing] = useState(null);
+  const [formData, setFormData] = useState(blank);
 
   useEffect(() => {
     const fetch = async () => {
       try {
-        const data = await productApi.getAll();
-        setProducts(data || []);
+        const data = await productApi.getAll({ size: 100 });
+        const list = Array.isArray(data) ? data : data?.content || [];
+        setProducts(list);
       } catch {
-        // handled
+        setProducts([]);
       } finally {
         setLoading(false);
       }
@@ -34,24 +39,61 @@ const Charges = () => {
 
   const loadCharges = async (productId) => {
     setSelectedProduct(productId);
+    if (!productId) {
+      setCharges([]);
+      return;
+    }
     try {
-      const data = await productApi.getChargeRules(productId);
+      const data = await chargeRuleApi.list(productId);
       setCharges(data || []);
     } catch {
       setCharges([]);
     }
   };
 
+  const openCreate = () => {
+    setEditing(null);
+    setFormData(blank);
+    setShowModal(true);
+  };
+
+  const openEdit = (c) => {
+    setEditing(c);
+    setFormData({
+      chargeType: c.chargeType || 'PROCESSING',
+      amount: c.amount?.toString() || '',
+      mode: c.mode || 'FLAT',
+    });
+    setShowModal(true);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const payload = {
+      chargeType: formData.chargeType,
+      amount: parseFloat(formData.amount),
+      mode: formData.mode,
+    };
     try {
-      await productApi.addChargeRule(selectedProduct, {
-        ...formData,
-        amount: parseFloat(formData.amount),
-      });
-      toast.success('Charge added');
+      if (editing) {
+        await chargeRuleApi.update(selectedProduct, editing.chargeId, payload);
+        toast.success('Charge updated');
+      } else {
+        await chargeRuleApi.add(selectedProduct, payload);
+        toast.success('Charge added');
+      }
       setShowModal(false);
-      setFormData({ chargeType: 'Processing', amount: '', mode: 'Flat' });
+      loadCharges(selectedProduct);
+    } catch {
+      // handled
+    }
+  };
+
+  const handleDelete = async (id) => {
+    if (!window.confirm('Delete this charge?')) return;
+    try {
+      await chargeRuleApi.delete(selectedProduct, id);
+      toast.success('Charge deleted');
       loadCharges(selectedProduct);
     } catch {
       // handled
@@ -77,7 +119,7 @@ const Charges = () => {
             <option value="">Select a product</option>
             {products.map((p) => (
               <option key={p.productId} value={p.productId}>
-                {p.name}
+                #{p.productId} — {p.name}
               </option>
             ))}
           </select>
@@ -88,7 +130,7 @@ const Charges = () => {
         <div className="card">
           <div className="flex-between mb-4">
             <h3 className="card-title">Charges</h3>
-            <button className="btn btn-primary btn-sm" onClick={() => setShowModal(true)}>
+            <button className="btn btn-primary btn-sm" onClick={openCreate}>
               + Add Charge
             </button>
           </div>
@@ -101,8 +143,9 @@ const Charges = () => {
                   <tr>
                     <th>Charge ID</th>
                     <th>Type</th>
-                    <th>Amount/Rate</th>
+                    <th>Amount</th>
                     <th>Mode</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -110,12 +153,19 @@ const Charges = () => {
                     <tr key={c.chargeId}>
                       <td>#{c.chargeId}</td>
                       <td><strong>{c.chargeType}</strong></td>
+                      <td>{c.mode === 'PERCENT' ? `${c.amount}%` : formatCurrency(c.amount)}</td>
+                      <td>{c.modeLabel || c.mode}</td>
                       <td>
-                        {c.mode === 'Percent'
-                          ? `${c.amount}%`
-                          : formatCurrency(c.amount)}
+                        <button className="btn btn-outline btn-sm" onClick={() => openEdit(c)}>
+                          Edit
+                        </button>{' '}
+                        <button
+                          className="btn btn-danger btn-sm"
+                          onClick={() => handleDelete(c.chargeId)}
+                        >
+                          Delete
+                        </button>
                       </td>
-                      <td>{c.mode}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -125,7 +175,11 @@ const Charges = () => {
         </div>
       )}
 
-      <Modal isOpen={showModal} onClose={() => setShowModal(false)} title="Add Charge">
+      <Modal
+        isOpen={showModal}
+        onClose={() => setShowModal(false)}
+        title={editing ? 'Edit Charge' : 'Add Charge'}
+      >
         <form onSubmit={handleSubmit}>
           <div className="form-group">
             <label className="form-label">Charge Type *</label>
@@ -134,14 +188,14 @@ const Charges = () => {
               value={formData.chargeType}
               onChange={(e) => setFormData({ ...formData, chargeType: e.target.value })}
             >
-              <option value="Processing">Processing Fee</option>
-              <option value="Prepayment">Prepayment Penalty</option>
-              <option value="Penal">Penal Charges</option>
+              {CHARGE_TYPES.map((t) => (
+                <option key={t} value={t}>{t.replace(/_/g, ' ')}</option>
+              ))}
             </select>
           </div>
           <div className="form-row">
             <div className="form-group">
-              <label className="form-label">Amount/Rate *</label>
+              <label className="form-label">Amount *</label>
               <input
                 type="number"
                 step="0.01"
@@ -149,7 +203,11 @@ const Charges = () => {
                 value={formData.amount}
                 onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
                 required
+                min="0"
               />
+              <small className="text-muted">
+                {formData.mode === 'PERCENT' ? 'Percentage value (e.g. 2.5 for 2.5%)' : 'Flat amount in ₹'}
+              </small>
             </div>
             <div className="form-group">
               <label className="form-label">Mode *</label>
@@ -158,12 +216,15 @@ const Charges = () => {
                 value={formData.mode}
                 onChange={(e) => setFormData({ ...formData, mode: e.target.value })}
               >
-                <option value="Flat">Flat Amount</option>
-                <option value="Percent">Percentage</option>
+                {CHARGE_MODES.map((m) => (
+                  <option key={m} value={m}>{m === 'FLAT' ? 'Flat Amount' : 'Percentage'}</option>
+                ))}
               </select>
             </div>
           </div>
-          <button type="submit" className="btn btn-primary">Add Charge</button>
+          <button type="submit" className="btn btn-primary">
+            {editing ? 'Update' : 'Add'} Charge
+          </button>
         </form>
       </Modal>
     </div>

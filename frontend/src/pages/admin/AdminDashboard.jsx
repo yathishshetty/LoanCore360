@@ -1,22 +1,39 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { reportsApi } from '../../api/reportsApi';
+import { analyticsApi } from '../../api/analyticsApi';
+import { customerApi } from '../../api/customerApi';
+import { applicationApi } from '../../api/applicationApi';
+import { productApi } from '../../api/productApi';
 import StatCard from '../../components/common/StatCard';
 import Loader from '../../components/common/Loader';
 import { formatCurrency } from '../../utils/helpers';
+import { APPLICATION_STATUS } from '../../utils/constants';
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
-  const [stats, setStats] = useState(null);
+  const [portfolio, setPortfolio] = useState(null);
+  const [npa, setNpa] = useState(null);
+  const [customerCount, setCustomerCount] = useState(0);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [productCount, setProductCount] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetch = async () => {
       try {
-        const data = await reportsApi.getDashboardStats();
-        setStats(data || {});
-      } catch {
-        setStats({});
+        const [p, n, cCount, submitted, underReview, products] = await Promise.all([
+          analyticsApi.getPortfolio().catch(() => null),
+          analyticsApi.getNpa().catch(() => null),
+          customerApi.getCount().catch(() => 0),
+          applicationApi.getByStatus(APPLICATION_STATUS.SUBMITTED).catch(() => []),
+          applicationApi.getByStatus(APPLICATION_STATUS.UNDER_REVIEW).catch(() => []),
+          productApi.getAll({ size: 1 }).catch(() => null),
+        ]);
+        setPortfolio(p);
+        setNpa(n);
+        setCustomerCount(typeof cCount === 'number' ? cCount : cCount?.count || 0);
+        setPendingCount((submitted?.length || 0) + (underReview?.length || 0));
+        setProductCount(products?.totalElements || products?.length || 0);
       } finally {
         setLoading(false);
       }
@@ -25,8 +42,6 @@ const AdminDashboard = () => {
   }, []);
 
   if (loading) return <Loader />;
-
-  const s = stats || {};
 
   return (
     <div>
@@ -38,25 +53,39 @@ const AdminDashboard = () => {
       </div>
 
       <div className="stats-grid">
-        <StatCard label="Total Customers" value={s.totalCustomers || 0} icon="👥" />
-        <StatCard label="Active Loans" value={s.activeLoans || 0} icon="💼" type="success" />
+        <StatCard label="Total Customers" value={customerCount} icon="👥" />
+        <StatCard
+          label="Active Loans"
+          value={portfolio?.activeAccounts ?? portfolio?.activeLoans ?? 0}
+          icon="💼"
+          type="success"
+        />
         <StatCard
           label="Total Disbursed"
-          value={formatCurrency(s.totalDisbursed || 0)}
+          value={formatCurrency(portfolio?.totalDisbursed ?? portfolio?.disbursedAmount ?? 0)}
           icon="💸"
         />
-        <StatCard label="NPA %" value={`${s.npaPercentage || 0}%`} icon="⚠️" type="danger" />
+        <StatCard
+          label="NPA Ratio"
+          value={`${(npa?.npaRatio ?? npa?.ratio ?? 0).toFixed?.(2) ?? 0}%`}
+          icon="⚠️"
+          type="danger"
+        />
       </div>
 
       <div className="stats-grid">
-        <StatCard label="Loan Products" value={s.totalProducts || 0} icon="🏦" />
-        <StatCard label="Pending Approvals" value={s.pendingApprovals || 0} icon="⏳" type="warning" />
-        <StatCard label="System Users" value={s.totalUsers || 0} icon="👤" />
+        <StatCard label="Loan Products" value={productCount} icon="🏦" />
+        <StatCard label="Pending Approvals" value={pendingCount} icon="⏳" type="warning" />
         <StatCard
-          label="Today's Collections"
-          value={formatCurrency(s.todaysCollections || 0)}
+          label="Total Loan Value"
+          value={formatCurrency(portfolio?.totalLoanAmount ?? portfolio?.totalAmount ?? 0)}
           icon="💰"
-          type="success"
+        />
+        <StatCard
+          label="NPA Accounts"
+          value={npa?.npaCount ?? npa?.count ?? 0}
+          icon="🚨"
+          type="danger"
         />
       </div>
 

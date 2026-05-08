@@ -1,8 +1,8 @@
 # LoanCore360 - Frontend (React)
 
-A complete web-based **Core Banking Loan Management System** frontend built with React and JavaScript.
+A complete web-based **Core Banking Loan Management System** frontend built with React, integrated with the LoanCore360 Spring Boot microservices backend through the API Gateway.
 
-## 🚀 Features
+## Features
 
 LoanCore360 covers the complete lifecycle of retail and corporate loans:
 
@@ -11,164 +11,132 @@ LoanCore360 covers the complete lifecycle of retail and corporate loans:
 - **Disbursement** — Loan account creation and fund transfer
 - **Loan Servicing** — EMI scheduling, interest accrual, repayments
 - **Collections** — Delinquency tracking, bucket movement, recovery actions
-- **Reporting** — Portfolio, NPA, disbursement and delinquency reports
-- **Admin** — Product configuration, interest rules, charges, user management
+- **Reporting** — Portfolio, NPA, PAR, disbursement and overdue analytics
+- **Admin** — Product configuration, interest rules, charges, user provisioning, audit logs
 
-## 👥 User Roles (6 dashboards)
+## User Roles (6 dashboards)
 
-1. **Customer** — Apply for loans, view EMI schedule, make repayments
-2. **Branch Officer** — Manage customers, create applications, upload documents
+1. **Customer** — Apply for loans, view applications, make repayments
+2. **Branch Officer** — Manage customers, create applications, upload/verify documents
 3. **Credit Approver** — Review applications, score credit, approve/reject
-4. **Operations** — Create loan accounts, disburse, post accruals
-5. **Collections** — Track overdue accounts, record actions, manage buckets
-6. **Admin** — Configure products, manage users, view reports & audit logs
+4. **Operations** — Create loan accounts, disburse, generate EMI schedule, post accruals
+5. **Collections** — Sync delinquency, view buckets, record recovery actions
+6. **Admin** — Configure products, interest rules, charges, view reports & audit logs
 
-## 🛠️ Tech Stack
+## Tech Stack
 
-- **React 18** with JavaScript (JSX)
-- **React Router DOM v6** for routing
-- **Axios** for REST API calls
-- **React Toastify** for notifications
-- **Plain CSS** with CSS variables (no UI framework)
-- **Context API** for global auth state
+- React 18 + JavaScript (JSX)
+- React Router DOM v6
+- Axios for REST calls (with JWT injection + ApiResponse unwrapping)
+- React Toastify for notifications
+- Plain CSS with CSS variables
 
-## 📄 File Naming Convention
-
-- **`.jsx`** — All React components (anything with JSX markup)
-- **`.js`** — Pure JavaScript files (API services, utilities, axios client)
-- **`.css`** — Stylesheets
-
-## 📦 Installation
+## Installation
 
 ```bash
-# Install dependencies
 npm install
-
-# Start dev server
 npm start
 ```
 
-The app runs on `http://localhost:3000`
+The app runs on `http://localhost:3000`.
 
-## 🧪 Mock Mode (No Backend Needed!)
+## Configuration
 
-The app ships with a **built-in mock backend** that uses `localStorage` to simulate a real API. This lets you test the entire UI immediately without setting up a backend.
+The frontend talks to the **API Gateway** (Spring Cloud Gateway) at port 8888 by default.
 
-**Mock mode is ON by default.** All your data persists across page reloads in the browser.
-
-### Demo Login Credentials
-
-| Role | Email | Password |
-|------|-------|----------|
-| Admin | admin@bank.com | admin123 |
-| Branch Officer | branch@bank.com | branch123 |
-| Credit Approver | approver@bank.com | approver123 |
-| Operations | ops@bank.com | ops123 |
-| Collections | collections@bank.com | collections123 |
-| Customer | customer@bank.com | customer123 |
-
-(Just click any role button on the login page to auto-fill.)
-
-### Resetting Mock Data
-
-In the browser console, run:
-```js
-window.resetMockDB()
-```
-This wipes all data and restores the seed dataset.
-
-### Switching to a Real Backend
-
-Edit `.env`:
-```
-REACT_APP_USE_MOCK=false
-REACT_APP_API_BASE_URL=http://your-backend-url/api/v1
-```
-
-Then restart `npm start`. The frontend will hit your real backend instead.
-
-## 📁 Project Structure
+Edit `.env` if your gateway runs elsewhere:
 
 ```
-loancore360/
+REACT_APP_API_BASE_URL=http://localhost:8888
+```
+
+The gateway routes requests to individual microservices using lower-case service IDs:
+
+| Service                    | Gateway prefix                          |
+|---------------------------|-----------------------------------------|
+| Identity / Auth           | `/identity-service`                     |
+| Loan App Mgmt             | `/loancore360-m22`                      |
+| Product                   | `/product-service`                      |
+| Appraisal & Approval      | `/appraisal-service`                    |
+| Loan Account & Disburse   | `/loanaccountanddisbursement`           |
+| Loan Servicing            | `/loan-servicing-service`               |
+| Collections / Delinquency | `/delinquency-collections-npamodule`    |
+| GL Ledger                 | `/gl-ledger-service`                    |
+| Analytics & Reports       | `/loancore360-analytics`                |
+| Notifications             | `/notification`                         |
+
+These prefixes live in `src/utils/constants.js` (`SERVICE` map).
+
+## Authentication Flow
+
+1. `POST /identity-service/auth/login` returns `{ token, username, role }`.
+2. The token is stored in `localStorage` and attached to every request as `Authorization: Bearer <token>`.
+3. The `userId` is decoded from the JWT `userId` claim.
+4. For **CUSTOMER** users, the frontend tries to resolve a `customerId` by looking up the customer record via `/customers/contact/{username}`. If the lookup fails, the user is prompted to set up their customer profile on first visit.
+
+## Project Structure
+
+```
+frontend/
 ├── public/
 │   └── index.html
 ├── src/
-│   ├── api/                    # Axios + REST API services (.js)
-│   │   ├── axiosClient.js      # Axios instance with interceptors
+│   ├── api/
+│   │   ├── axiosClient.js          (gateway baseURL + interceptors)
 │   │   ├── authApi.js
+│   │   ├── userApi.js              (users + audit log)
 │   │   ├── customerApi.js
-│   │   ├── applicationApi.js
-│   │   ├── productApi.js
-│   │   ├── approvalApi.js
-│   │   ├── loanAccountApi.js
-│   │   ├── repaymentApi.js
+│   │   ├── applicationApi.js       (+ documentApi)
+│   │   ├── productApi.js           (+ interestRuleApi, chargeRuleApi)
+│   │   ├── appraisalApi.js         (appraisal + approval)
+│   │   ├── loanAccountApi.js       (+ disbursementApi)
+│   │   ├── repaymentApi.js         (+ scheduleApi, accrualApi)
 │   │   ├── collectionsApi.js
-│   │   └── reportsApi.js
+│   │   ├── ledgerApi.js
+│   │   ├── analyticsApi.js         (+ reportsApi)
+│   │   └── notificationApi.js
 │   ├── components/
-│   │   ├── common/             # Reusable JSX components (Loader, Modal, Badge, StatCard)
-│   │   └── layout/             # Sidebar, Topbar, MainLayout (.jsx)
+│   │   ├── common/                 (Loader, Modal, Badge, StatCard, EmptyState, CustomerSetup)
+│   │   └── layout/                 (Sidebar, Topbar, MainLayout)
 │   ├── context/
-│   │   └── AuthContext.jsx     # Global auth state
-│   ├── pages/                  # All page components (.jsx)
-│   │   ├── auth/               # Login, Register, Unauthorized
-│   │   ├── customer/           # Customer portal pages
-│   │   ├── branch/             # Branch officer pages
-│   │   ├── approver/           # Credit approver pages
-│   │   ├── operations/         # Operations pages
-│   │   ├── collections/        # Collections pages
-│   │   └── admin/              # Admin pages
+│   │   └── AuthContext.jsx
+│   ├── pages/
+│   │   ├── auth/                   (Login, Register, Unauthorized)
+│   │   ├── customer/               (Dashboard, ApplyLoan, MyApplications, MyLoans, Repayments)
+│   │   ├── branch/                 (Dashboard, Customers, Applications, NewApplication, Documents)
+│   │   ├── approver/               (Dashboard, PendingApprovals, CreditAppraisal, DecisionHistory)
+│   │   ├── operations/             (Dashboard, LoanAccounts, Disbursements, OpsRepayments, InterestAccrual)
+│   │   ├── collections/            (Dashboard, OverdueAccounts, Buckets, ActionLog)
+│   │   └── admin/                  (Dashboard, Products, InterestRules, Charges, Users, Reports, AuditLogs)
 │   ├── routes/
-│   │   └── ProtectedRoute.jsx  # Role-based route guard
+│   │   └── ProtectedRoute.jsx
 │   ├── styles/
-│   │   └── global.css          # Global styles + CSS variables
-│   ├── utils/                  # Pure JS helpers (.js)
-│   │   ├── constants.js        # Roles, statuses, enums
-│   │   └── helpers.js          # EMI calc, formatters
-│   ├── App.jsx                 # Routes
-│   └── index.jsx               # Entry point
-├── jsconfig.json
+│   │   └── global.css
+│   ├── utils/
+│   │   ├── constants.js
+│   │   ├── helpers.js
+│   │   └── jwt.js
+│   ├── App.jsx
+│   └── index.jsx
 ├── .env
 └── package.json
 ```
 
-## 🔌 Backend API Contract
+## Backend Prerequisites
 
-The frontend expects a REST API at `REACT_APP_API_BASE_URL`. Key endpoints:
+Before running the frontend, start the backend:
+1. **Eureka** server (`8761`)
+2. **API Gateway** (`8888`)
+3. The 10 microservices
 
-### Auth
-- `POST /auth/login` → `{ token, user: { id, name, email, role } }`
-- `POST /auth/register`
-- `GET /auth/me`
+Make sure these env variables are set on the backend (each service uses `${VAR}` at startup): `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`, `JWT_SECRET`.
 
-### Customers, Applications, Products, Loan Accounts
-Standard REST CRUD: `GET /resource`, `GET /resource/:id`, `POST /resource`, `PUT /resource/:id`, `DELETE /resource/:id`
+## Role Strings
 
-### Workflow Endpoints
-- `POST /applications/:id/submit`
-- `POST /applications/:id/approve` | `/reject` | `/return`
-- `POST /loan-accounts/:id/disburse`
-- `POST /loan-accounts/:id/repayments`
-- `POST /loan-accounts/:id/schedule/generate`
-- `POST /loan-accounts/:id/accruals`
-- `POST /collections/:id/actions`
-
-### Reports
-- `GET /reports/dashboard`
-- `GET /reports/disbursements`
-- `GET /reports/delinquency`
-- `GET /reports/npa`
-- `GET /reports/portfolio`
-
-The Axios client automatically attaches the JWT token (`Authorization: Bearer ...`) and handles 401/403/500 globally.
-
-## 🔐 Role Constants
-
-The frontend uses these role strings (must match backend):
 ```
 CUSTOMER, BRANCH_OFFICER, APPROVER, OPERATIONS, COLLECTIONS, ADMIN
 ```
 
-## 📜 License
+## License
 
-Built for LoanCore360 banking project.
+Built for the LoanCore360 banking project.

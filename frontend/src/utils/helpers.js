@@ -9,7 +9,9 @@ export const formatCurrency = (amount, currency = 'INR') => {
 
 export const formatDate = (dateString) => {
   if (!dateString) return '-';
-  return new Date(dateString).toLocaleDateString('en-IN', {
+  const d = new Date(dateString);
+  if (isNaN(d.getTime())) return '-';
+  return d.toLocaleDateString('en-IN', {
     year: 'numeric',
     month: 'short',
     day: '2-digit',
@@ -18,7 +20,9 @@ export const formatDate = (dateString) => {
 
 export const formatDateTime = (dateString) => {
   if (!dateString) return '-';
-  return new Date(dateString).toLocaleString('en-IN', {
+  const d = new Date(dateString);
+  if (isNaN(d.getTime())) return '-';
+  return d.toLocaleString('en-IN', {
     year: 'numeric',
     month: 'short',
     day: '2-digit',
@@ -26,6 +30,8 @@ export const formatDateTime = (dateString) => {
     minute: '2-digit',
   });
 };
+
+export const todayIso = () => new Date().toISOString().split('T')[0];
 
 // EMI calculation - reducing balance
 export const calculateEMI = (principal, annualRate, tenureMonths) => {
@@ -38,52 +44,35 @@ export const calculateEMI = (principal, annualRate, tenureMonths) => {
   return Math.round(emi * 100) / 100;
 };
 
-// Generate amortization schedule
-export const generateSchedule = (principal, annualRate, tenureMonths, startDate) => {
-  const emi = calculateEMI(principal, annualRate, tenureMonths);
-  const monthlyRate = annualRate / 12 / 100;
-  const schedule = [];
-  let balance = principal;
-  const start = new Date(startDate || Date.now());
+export const getStatusBadgeClass = (status) => {
+  if (!status) return 'badge-secondary';
+  const s = String(status).toUpperCase();
+  const successKeys = ['ACTIVE', 'APPROVED', 'VERIFIED', 'PAID', 'POSTED', 'SUCCESS'];
+  const dangerKeys = ['REJECTED', 'NPA', 'FAILED', 'OVERDUE', 'BLACKLISTED', '90+'];
+  const warningKeys = ['PENDING', 'DUE', 'WAIVED', 'INITIATED', '61-90', '31-60'];
+  const infoKeys = ['SUBMITTED', 'UNDER_REVIEW', 'UNDERREVIEW', '0-30'];
+  const secondaryKeys = ['DRAFT', 'CLOSED', 'INACTIVE', 'RETIRED'];
 
-  for (let i = 1; i <= tenureMonths; i++) {
-    const interest = balance * monthlyRate;
-    const principalPaid = emi - interest;
-    balance = Math.max(0, balance - principalPaid);
-    const dueDate = new Date(start);
-    dueDate.setMonth(dueDate.getMonth() + i);
-
-    schedule.push({
-      installmentNo: i,
-      dueDate: dueDate.toISOString().split('T')[0],
-      principalDue: Math.round(principalPaid * 100) / 100,
-      interestDue: Math.round(interest * 100) / 100,
-      totalDue: Math.round(emi * 100) / 100,
-      balance: Math.round(balance * 100) / 100,
-      status: 'Due',
-    });
-  }
-  return schedule;
+  if (successKeys.includes(s)) return 'badge-success';
+  if (dangerKeys.includes(s)) return 'badge-danger';
+  if (warningKeys.includes(s)) return 'badge-warning';
+  if (infoKeys.includes(s)) return 'badge-info';
+  if (secondaryKeys.includes(s)) return 'badge-secondary';
+  return 'badge-secondary';
 };
 
-export const getStatusBadgeClass = (status) => {
-  const map = {
-    Active: 'badge-success',
-    Approved: 'badge-success',
-    Verified: 'badge-success',
-    Paid: 'badge-success',
-    Posted: 'badge-success',
-    Submitted: 'badge-info',
-    UnderReview: 'badge-info',
-    Initiated: 'badge-info',
-    Pending: 'badge-warning',
-    Draft: 'badge-secondary',
-    Due: 'badge-warning',
-    Overdue: 'badge-danger',
-    Rejected: 'badge-danger',
-    NPA: 'badge-danger',
-    Closed: 'badge-secondary',
-    Failed: 'badge-danger',
-  };
-  return map[status] || 'badge-secondary';
+export const formatStatusLabel = (status) => {
+  if (!status) return '-';
+  return String(status)
+    .replace(/_/g, ' ')
+    .toLowerCase()
+    .replace(/\b\w/g, (l) => l.toUpperCase());
+};
+
+// Unwrap a Spring backend ApiResponse {success,message,data} to its data, else passthrough
+export const unwrap = (response) => {
+  if (response && typeof response === 'object' && 'data' in response && 'success' in response) {
+    return response.data;
+  }
+  return response;
 };

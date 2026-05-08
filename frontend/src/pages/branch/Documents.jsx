@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { applicationApi } from '../../api/applicationApi';
+import React, { useState } from 'react';
+import { documentApi } from '../../api/applicationApi';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
 import EmptyState from '../../components/common/EmptyState';
-import { formatDate } from '../../utils/helpers';
+import { formatDateTime } from '../../utils/helpers';
+import { DOCUMENT_TYPES } from '../../utils/constants';
 import { toast } from 'react-toastify';
 
 const Documents = () => {
@@ -12,6 +13,7 @@ const Documents = () => {
   const [loading, setLoading] = useState(false);
   const [docType, setDocType] = useState('');
   const [file, setFile] = useState(null);
+  const [verifyRemarks, setVerifyRemarks] = useState('');
 
   const loadDocs = async () => {
     if (!applicationId) {
@@ -20,7 +22,7 @@ const Documents = () => {
     }
     setLoading(true);
     try {
-      const data = await applicationApi.getDocuments(applicationId);
+      const data = await documentApi.listForApplication(applicationId);
       setDocuments(data || []);
     } catch {
       setDocuments([]);
@@ -35,11 +37,8 @@ const Documents = () => {
       toast.error('Select document type and file');
       return;
     }
-    const fd = new FormData();
-    fd.append('file', file);
-    fd.append('documentType', docType);
     try {
-      await applicationApi.uploadDocument(applicationId, fd);
+      await documentApi.upload(applicationId, file, docType);
       toast.success('Document uploaded');
       setFile(null);
       setDocType('');
@@ -49,10 +48,26 @@ const Documents = () => {
     }
   };
 
-  const handleVerify = async (docId, status) => {
+  const handleVerify = async (docId, verificationStatus) => {
     try {
-      await applicationApi.verifyDocument(docId, status);
-      toast.success(`Document ${status}`);
+      // DocumentVerificationRequest fields
+      await documentApi.verify(applicationId, docId, {
+        verificationStatus,
+        verificationRemarks: verifyRemarks || `${verificationStatus} by branch officer`,
+      });
+      toast.success(`Document ${verificationStatus}`);
+      setVerifyRemarks('');
+      loadDocs();
+    } catch {
+      // handled
+    }
+  };
+
+  const handleDelete = async (docId) => {
+    if (!window.confirm('Delete this document?')) return;
+    try {
+      await documentApi.delete(applicationId, docId);
+      toast.success('Document deleted');
       loadDocs();
     } catch {
       // handled
@@ -91,7 +106,7 @@ const Documents = () => {
           <form onSubmit={handleUpload}>
             <div className="form-row">
               <div className="form-group">
-                <label className="form-label">Document Type</label>
+                <label className="form-label">Document Type *</label>
                 <select
                   className="form-control"
                   value={docType}
@@ -99,16 +114,13 @@ const Documents = () => {
                   required
                 >
                   <option value="">Select type</option>
-                  <option value="PAN">PAN Card</option>
-                  <option value="Aadhaar">Aadhaar</option>
-                  <option value="IncomeProof">Income Proof</option>
-                  <option value="BankStatement">Bank Statement</option>
-                  <option value="AddressProof">Address Proof</option>
-                  <option value="Other">Other</option>
+                  {DOCUMENT_TYPES.map((t) => (
+                    <option key={t} value={t}>{t.replace(/_/g, ' ')}</option>
+                  ))}
                 </select>
               </div>
               <div className="form-group">
-                <label className="form-label">File</label>
+                <label className="form-label">File *</label>
                 <input
                   type="file"
                   className="form-control"
@@ -128,12 +140,22 @@ const Documents = () => {
         documents.length > 0 && (
           <div className="card">
             <h3 className="card-title">Uploaded Documents</h3>
+            <div className="form-group">
+              <label className="form-label">Verify/Reject Remarks (optional)</label>
+              <input
+                type="text"
+                className="form-control"
+                value={verifyRemarks}
+                onChange={(e) => setVerifyRemarks(e.target.value)}
+              />
+            </div>
             <div className="table-container">
               <table className="table">
                 <thead>
                   <tr>
                     <th>Doc ID</th>
                     <th>Type</th>
+                    <th>File</th>
                     <th>Uploaded</th>
                     <th>Status</th>
                     <th>Actions</th>
@@ -144,25 +166,40 @@ const Documents = () => {
                     <tr key={d.documentId}>
                       <td>#{d.documentId}</td>
                       <td>{d.documentType}</td>
-                      <td>{formatDate(d.uploadedDate)}</td>
+                      <td>{d.fileName || '-'}</td>
+                      <td>{formatDateTime(d.uploadDate || d.uploadedDate)}</td>
                       <td><Badge status={d.verificationStatus} /></td>
                       <td>
-                        {d.verificationStatus !== 'Verified' && (
+                        {d.verificationStatus !== 'VERIFIED' && (
                           <>
                             <button
                               className="btn btn-success btn-sm"
-                              onClick={() => handleVerify(d.documentId, 'Verified')}
+                              onClick={() => handleVerify(d.documentId, 'VERIFIED')}
                             >
                               Verify
                             </button>{' '}
                             <button
                               className="btn btn-danger btn-sm"
-                              onClick={() => handleVerify(d.documentId, 'Rejected')}
+                              onClick={() => handleVerify(d.documentId, 'REJECTED')}
                             >
                               Reject
-                            </button>
+                            </button>{' '}
                           </>
                         )}
+                        <a
+                          className="btn btn-outline btn-sm"
+                          href={documentApi.downloadUrl(applicationId, d.documentId)}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Download
+                        </a>{' '}
+                        <button
+                          className="btn btn-danger btn-sm"
+                          onClick={() => handleDelete(d.documentId)}
+                        >
+                          Delete
+                        </button>
                       </td>
                     </tr>
                   ))}
