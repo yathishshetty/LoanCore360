@@ -1,6 +1,7 @@
 package com.loancore360.m22.service.impl;
 
 import com.loancore360.m22.client.AppraisalServiceClient;
+import com.loancore360.m22.client.NotificationClient;
 import com.loancore360.m22.client.ProductServiceClient;
 import com.loancore360.m22.constant.*;
 import com.loancore360.m22.dto.request.*;
@@ -41,6 +42,7 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
     private final CustomerRepository customerRepository;
     private final LoanDocumentRepository documentRepository;
     private final AppraisalServiceClient appraisalServiceClient;
+    private final NotificationClient notificationClient;
 
     @Override
     @Transactional
@@ -218,7 +220,6 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
         LoanApplication saved = applicationRepository.save(app);
         log.info("Application {} submitted", id);
 
-        // ── Capture userId NOW before transaction closes ───────────────────
         ServletRequestAttributes attrs =
                 (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
         Long analystId = (attrs != null)
@@ -228,8 +229,10 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
             log.warn("userId missing from request context for application {}", id);
         }
 
-        // ── Trigger appraisal AFTER commit so SUBMITTED is visible ────────
         final Long finalAnalystId = analystId;
+        final Long customerUserId = saved.getCustomer().getUserId();
+        final Long applicationId = saved.getApplicationId();
+
         org.springframework.transaction.support.TransactionSynchronizationManager
                 .registerSynchronization(
                         new org.springframework.transaction.support.TransactionSynchronization() {
@@ -242,6 +245,22 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
                                 } catch (Exception e) {
                                     log.error("Appraisal trigger failed for application {} — {}",
                                             id, e.getMessage());
+                                }
+                                try {
+                                    if (customerUserId != null) {
+                                        notificationClient.sendNotification(
+                                                new NotificationRequest(
+                                                        customerUserId,
+                                                        applicationId,
+                                                        "Your loan application #" + applicationId
+                                                                + " has been submitted successfully.",
+                                                        "APPLICATION_STATUS",
+                                                        "SUBMITTED"
+                                                ));
+                                    }
+                                } catch (Exception e) {
+                                    log.warn("Notification failed for application {}: {}",
+                                            applicationId, e.getMessage());
                                 }
                             }
                         }
@@ -529,7 +548,6 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
         LoanApplicationStatus next = LoanApplicationStatus.valueOf(request.status());
         LoanApplicationStatus current = app.getStatus();
 
-        // Only allow APPROVED or REJECTED from this internal path
         if (next != LoanApplicationStatus.APPROVED
                 && next != LoanApplicationStatus.REJECTED
                 && next != LoanApplicationStatus.UNDER_REVIEW) {
@@ -537,12 +555,42 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
                     "Internal status update only supports APPROVED, REJECTED or UNDER_REVIEW");
         }
 
-        // Validate transition still applies
         validateTransition(current, next);
 
+        // ── Capture BEFORE save while customer is definitely loaded ──────────
+        Long customerUserId = app.getCustomer().getUserId();
+        log.info("DEBUG NT-2 — customerUserId={} next={}", customerUserId, next);
         app.setStatus(next);
         if (request.remarks() != null) app.setRemarks(request.remarks());
         log.info("Application {} internally updated from {} to {}", id, current, next);
-        return toResponse(applicationRepository.save(app));
+        applicationRepository.save(app);
+
+        // ── Notify customer ───────────────────────────────────────────────────
+        try {
+            if (customerUserId != null) {
+                String msg = switch (next) {
+                    case UNDER_REVIEW -> "Your loan application #" + id
+                            + " is now under review.";
+                    case APPROVED -> "Congratulations! Your loan application #"
+                            + id + " has been approved.";
+                    case REJECTED -> "Your loan application #" + id
+                            + " has been rejected.";
+                    default -> null;
+                };
+                if (msg != null) {
+                    notificationClient.sendNotification(new NotificationRequest(
+                            customerUserId, id, msg, "APPLICATION_STATUS", next.name()
+                    ));
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Notification failed for application {}: {}", id, e.getMessage());
+        }
+
+        return toResponse(findById(id));
+    }
+    @Override
+    public Long getCustomerUserIdByApplication(Long applicationId) {
+        return findById(applicationId).getCustomer().getUserId();
     }
 }

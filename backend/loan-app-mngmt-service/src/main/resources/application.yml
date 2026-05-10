@@ -41,6 +41,11 @@ spring:
           loan-app-mngmt-service:  # ← ADD THIS (needed for Chain 1)
             connectTimeout: 5000
             readTimeout: 5000
+            loggerLevel: FULL
+          notification-service:
+            connectTimeout: 5000
+            readTimeout: 5000
+            loggerLevel: FULL
 
 
 # ──────────────────────────────────────────────

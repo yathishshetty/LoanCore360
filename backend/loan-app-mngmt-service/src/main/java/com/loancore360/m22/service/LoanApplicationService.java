@@ -33,4 +33,5 @@ public interface LoanApplicationService {
     List<LoanDocumentResponse> getDocumentsByApplication(Long id);
     LoanApplicationResponse getApplicationByIdInternal(Long id);
     LoanApplicationResponse updateApplicationStatusInternal(Long id, InternalStatusUpdateRequest request);
+    Long getCustomerUserIdByApplication(Long applicationId);
 }

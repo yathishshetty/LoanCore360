@@ -1,7 +1,9 @@
 package com.loan.appraisal_service.Service;
 
+import com.loan.appraisal_service.client.NotificationClient;
 import com.loan.appraisal_service.dto.ApprovalResponse;
 import com.loan.appraisal_service.dto.InternalStatusUpdateRequest;
+import com.loan.appraisal_service.dto.NotificationRequest;
 import com.loan.appraisal_service.entity.ApprovalStage;
 import com.loan.appraisal_service.enums.Decision;
 import com.loan.appraisal_service.exception.InvalidDecisionException;
@@ -25,13 +27,16 @@ public class ApprovalStageService {
     private final ApprovalStageRepository approvalStageRepository;
     private final RestClient restClient;
     private final LoadBalancerClient loadBalancerClient;
+    private final NotificationClient notificationClient;
 
     public ApprovalStageService(ApprovalStageRepository approvalStageRepository,
                                 RestClient restClient,
-                                LoadBalancerClient loadBalancerClient) {
+                                LoadBalancerClient loadBalancerClient,
+                                NotificationClient notificationClient) {
         this.approvalStageRepository = approvalStageRepository;
         this.restClient = restClient;
         this.loadBalancerClient = loadBalancerClient;
+        this.notificationClient = notificationClient;
     }
 
     private String resolveBaseUrl(String serviceId) {
@@ -71,7 +76,8 @@ public class ApprovalStageService {
             try {
                 String baseUrl = resolveBaseUrl("loancore360-m22");
                 restClient.patch()
-                        .uri(baseUrl + "/api/v1/applications/internal/" + saved.getApplicationId() + "/status")
+                        .uri(baseUrl + "/api/v1/applications/internal/"
+                                + saved.getApplicationId() + "/status")
                         .header("X-User-Id", "0")
                         .header("X-Role", "ADMIN")
                         .header("X-Username", "appraisal-service")
@@ -84,11 +90,25 @@ public class ApprovalStageService {
                 log.warn("Failed to auto-update application {} to APPROVED: {}",
                         saved.getApplicationId(), e.getMessage());
             }
+            try {
+                notificationClient.sendNotification(new NotificationRequest(
+                        saved.getApproverId(),
+                        saved.getApplicationId(),
+                        "You have approved application #"
+                                + saved.getApplicationId() + ".",
+                        "APPROVAL",
+                        "APPROVED"
+                ));
+            } catch (Exception e) {
+                log.warn("Notification failed for approval decision: {}", e.getMessage());
+            }
+
         } else if (saved.getDecision() == Decision.Rejected) {
             try {
                 String baseUrl = resolveBaseUrl("loancore360-m22");
                 restClient.patch()
-                        .uri(baseUrl + "/api/v1/applications/internal/" + saved.getApplicationId() + "/status")
+                        .uri(baseUrl + "/api/v1/applications/internal/"
+                                + saved.getApplicationId() + "/status")
                         .header("X-User-Id", "0")
                         .header("X-Role", "ADMIN")
                         .header("X-Username", "appraisal-service")
@@ -100,6 +120,18 @@ public class ApprovalStageService {
             } catch (Exception e) {
                 log.warn("Failed to auto-update application {} to REJECTED: {}",
                         saved.getApplicationId(), e.getMessage());
+            }
+            try {
+                notificationClient.sendNotification(new NotificationRequest(
+                        saved.getApproverId(),
+                        saved.getApplicationId(),
+                        "You have rejected application #"
+                                + saved.getApplicationId() + ".",
+                        "APPROVAL",
+                        "REJECTED"
+                ));
+            } catch (Exception e) {
+                log.warn("Notification failed for rejection decision: {}", e.getMessage());
             }
         }
 
