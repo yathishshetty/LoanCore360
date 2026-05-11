@@ -52,14 +52,35 @@ axiosClient.interceptors.response.use(
 
     if (status === 401) {
       const url = error.config?.url || '';
-      if (!url.includes('/auth/login') && !url.includes('/auth/register')) {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        localStorage.removeItem('customerId');
-        toast.error('Session expired. Please login again.');
-        window.location.href = '/login';
+      const isAuthEndpoint = url.includes('/auth/login') || url.includes('/auth/register');
+
+      if (!isAuthEndpoint) {
+        const token = localStorage.getItem('token');
+
+        // Check if token is actually expired
+        try {
+          const payload = JSON.parse(atob(token.split('.')[1]));
+          const isExpired = payload.exp * 1000 < Date.now();
+
+          if (isExpired || !token) {
+            // Genuine session expiry — wipe and redirect
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            localStorage.removeItem('customerId');
+            toast.error('Session expired. Please login again.');
+            window.location.href = '/login';
+          }
+          // ✅ If token is valid, just silently reject — backend microservice issue
+          // DON'T wipe session, DON'T redirect
+        } catch {
+          // malformed token — wipe
+          localStorage.removeItem('token');
+          localStorage.removeItem('user');
+          localStorage.removeItem('customerId');
+          window.location.href = '/login';
+        }
       } else {
-        toast.error(message);
+        toast.error(message); // login page 401 — wrong credentials
       }
     } else if (status === 403) {
       toast.error('Access denied');
