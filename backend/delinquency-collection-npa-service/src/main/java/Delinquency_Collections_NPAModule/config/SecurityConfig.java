@@ -29,15 +29,19 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(
                         SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-
-                        // ── Actuator ──────────────────────────────────────
                         .requestMatchers("/actuator/**").permitAll()
+                        .requestMatchers(
+                                "/api/collections/internal/**").authenticated()
 
-                        // ── Collections — COLLECTIONS owns this module ────
-                        // Sync bucket status, log actions, view history
-                        .requestMatchers("/api/collections/**").hasRole("COLLECTIONS")
+                        // ── Resolve — COLLECTIONS + ADMIN ─────────────────
+                        .requestMatchers(HttpMethod.PATCH,
+                                "/api/collections/resolve/**")
+                        .hasAnyRole("COLLECTIONS", "ADMIN")
 
-                        // ── Everything else authenticated ──────────────────
+                        // ── Collections — COLLECTIONS owns this module ─────
+                        .requestMatchers(
+                                "/api/collections/**").hasAnyRole("COLLECTIONS", "ADMIN")
+
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(gatewayHeaderFilter,

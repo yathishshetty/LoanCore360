@@ -24,5 +24,8 @@ public record CustomerRequest(
         KYCStatus kycStatus,
 
         @NotNull(message = "Customer segment is required")
-        CustomerSegment segment
+        CustomerSegment segment,
+
+        // Link to identity-service user at creation time
+        Long userId
 ) {}

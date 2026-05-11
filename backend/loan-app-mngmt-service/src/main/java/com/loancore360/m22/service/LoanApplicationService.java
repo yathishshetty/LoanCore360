@@ -1,6 +1,7 @@
 package com.loancore360.m22.service;
 
 import com.loancore360.m22.constant.LoanApplicationStatus;
+import com.loancore360.m22.dto.request.InternalStatusUpdateRequest;
 import com.loancore360.m22.dto.request.LoanApplicationRequest;
 import com.loancore360.m22.dto.request.LoanApplicationUpdateRequest;
 import com.loancore360.m22.dto.request.StatusUpdateRequest;
@@ -31,4 +32,6 @@ public interface LoanApplicationService {
     Map<String, Object> getApplicationStatistics();
     List<LoanDocumentResponse> getDocumentsByApplication(Long id);
     LoanApplicationResponse getApplicationByIdInternal(Long id);
+    LoanApplicationResponse updateApplicationStatusInternal(Long id, InternalStatusUpdateRequest request);
+    Long getCustomerUserIdByApplication(Long applicationId);
 }

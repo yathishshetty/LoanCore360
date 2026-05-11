@@ -46,8 +46,18 @@ public class SecurityConfig {
                                 "/api/v1/customers/**").hasAnyRole("BRANCH_OFFICER", "ADMIN")
                         .requestMatchers(HttpMethod.PUT,
                                 "/api/v1/customers/**").hasAnyRole("BRANCH_OFFICER", "ADMIN")
+                        // submit — BRANCH_OFFICER only
                         .requestMatchers(HttpMethod.PATCH,
-                                "/api/v1/customers/**").hasAnyRole("BRANCH_OFFICER", "ADMIN")
+                                "/api/v1/applications/*/submit").hasAnyRole("BRANCH_OFFICER", "ADMIN")
+                        // remarks — BRANCH_OFFICER only
+                        .requestMatchers(HttpMethod.PATCH,
+                                "/api/v1/applications/*/remarks").hasAnyRole("BRANCH_OFFICER", "ADMIN")
+                        // internal status — appraisal-service only (JWT fallback)
+                        .requestMatchers(HttpMethod.PATCH,
+                                "/api/v1/applications/internal/*/status").authenticated()
+// direct status update — locked down, nobody calls this directly
+                        .requestMatchers(HttpMethod.PATCH,
+                                "/api/v1/applications/*/status").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE,
                                 "/api/v1/customers/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET,
@@ -60,7 +70,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT,
                                 "/api/v1/applications/**").hasAnyRole("BRANCH_OFFICER", "ADMIN")
                         .requestMatchers(HttpMethod.PATCH,
-                                "/api/v1/applications/**").hasAnyRole("BRANCH_OFFICER", "ADMIN", "APPROVER")
+                                "/api/v1/applications/**").hasAnyRole("BRANCH_OFFICER", "ADMIN")
                         .requestMatchers(HttpMethod.DELETE,
                                 "/api/v1/applications/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET,

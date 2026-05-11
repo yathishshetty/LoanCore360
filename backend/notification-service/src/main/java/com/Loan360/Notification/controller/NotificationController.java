@@ -1,38 +1,46 @@
-package com.Loan360.Notification.controller;
+package com.Loan360.Notification.Controller;
 
-import com.Loan360.Notification.entity.Notification;
-import com.Loan360.Notification.enums.ApplicationStatus;
-import com.Loan360.Notification.enums.NotificationCategory;
+import com.Loan360.Notification.dto.NotificationRequest;
+import com.Loan360.Notification.dto.NotificationResponse;
 import com.Loan360.Notification.service.NotificationService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/notifications")
+@RequiredArgsConstructor
 public class NotificationController {
+
     private final NotificationService service;
 
-    public NotificationController(NotificationService service) {
-        this.service = service;
+    @PostMapping("/notifications/internal")
+    public ResponseEntity<NotificationResponse> createNotification(
+            @Valid @RequestBody NotificationRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(service.createNotification(request));
     }
 
-    @PostMapping
-    public Notification createNotification(@RequestParam Long userId,
-                                           @RequestParam String message,
-                                           @RequestParam NotificationCategory category,
-                                           @RequestParam ApplicationStatus status) {
-        return service.createNotification(userId, message, category, status);
+    @GetMapping("/notifications/user/{userId}")
+    public ResponseEntity<List<NotificationResponse>> getUserNotifications(
+            @PathVariable Long userId,
+            HttpServletRequest request) {
+        Long requestingUserId = (Long) request.getAttribute("userId");
+        String role = (String) request.getAttribute("role");
+        return ResponseEntity.ok(
+                service.getUserNotifications(userId, requestingUserId, role));
     }
 
-    @GetMapping("/{userId}")
-    public List<Notification> getUserNotifications(@PathVariable Long userId) {
-        return service.getUserNotifications(userId);
-    }
-
-    @PutMapping("/{notificationId}/read")
-    public Notification markAsRead(@PathVariable Long notificationId) {
-        return service.markAsRead(notificationId);
+    @PutMapping("/notifications/{notificationId}/read")
+    public ResponseEntity<NotificationResponse> markAsRead(
+            @PathVariable Long notificationId,
+            HttpServletRequest request) {
+        Long userId = (Long) request.getAttribute("userId");
+        String role = (String) request.getAttribute("role");
+        return ResponseEntity.ok(service.markAsRead(notificationId, userId, role));
     }
 }
-

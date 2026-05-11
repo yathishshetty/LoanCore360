@@ -45,6 +45,10 @@ public class Customer {
     @Builder.Default
     private CustomerStatus customerStatus = CustomerStatus.ACTIVE;
 
+    // ── Link to identity-service user ─────────────────────────────────────
+    @Column(unique = true)
+    private Long userId;
+
     @OneToMany(mappedBy = "customer", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @Builder.Default
     private List<LoanApplication> applications = new ArrayList<>();

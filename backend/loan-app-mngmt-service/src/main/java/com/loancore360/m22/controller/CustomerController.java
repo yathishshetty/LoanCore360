@@ -128,6 +128,19 @@ public class CustomerController {
         return ResponseEntity.ok(ApiResponse.ok("Customer status updated", customerService.updateCustomerStatus(id, status)));
     }
 
+    // ─── USER LINKAGE ─────────────────────────────────────────────────────────
+
+    @PatchMapping("/{id}/link-user")
+    @Operation(summary = "Link a user account to a customer",
+            description = "Links an identity-service userId to this customer. BRANCH_OFFICER/ADMIN only.")
+    public ResponseEntity<ApiResponse<CustomerResponse>> linkUser(
+            @PathVariable Long id,
+            @RequestParam Long userId) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                "User linked to customer successfully",
+                customerService.linkUser(id, userId)));
+    }
+
     // ─── DELETE ───────────────────────────────────────────────────────────────
 
     @DeleteMapping("/{id}")
@@ -153,4 +166,6 @@ public class CustomerController {
             @PathVariable Long id) {
         return ResponseEntity.ok(ApiResponse.ok(customerService.checkCustomerEligibility(id)));
     }
+
+
 }

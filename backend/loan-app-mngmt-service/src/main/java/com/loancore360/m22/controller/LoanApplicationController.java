@@ -1,6 +1,7 @@
 package com.loancore360.m22.controller;
 
 import com.loancore360.m22.constant.LoanApplicationStatus;
+import com.loancore360.m22.dto.request.InternalStatusUpdateRequest;
 import com.loancore360.m22.dto.request.LoanApplicationRequest;
 import com.loancore360.m22.dto.request.LoanApplicationUpdateRequest;
 import com.loancore360.m22.dto.request.StatusUpdateRequest;
@@ -8,6 +9,8 @@ import com.loancore360.m22.dto.response.ApiResponse;
 import com.loancore360.m22.dto.response.EligibilityResponse;
 import com.loancore360.m22.dto.response.LoanApplicationResponse;
 import com.loancore360.m22.dto.response.LoanDocumentResponse;
+import com.loancore360.m22.entity.LoanApplication;
+import com.loancore360.m22.exception.ResourceNotFoundException;
 import com.loancore360.m22.service.LoanApplicationService;
 import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.Operation;
@@ -157,5 +160,20 @@ public class LoanApplicationController {
             @PathVariable Long id) {
         return ResponseEntity.ok(
                 ApiResponse.ok(applicationService.getApplicationByIdInternal(id)));
+    }
+
+    @Hidden
+    @PatchMapping("/internal/{id}/status")
+    public ResponseEntity<ApiResponse<LoanApplicationResponse>> updateApplicationStatusInternal(
+            @PathVariable Long id,
+            @RequestBody InternalStatusUpdateRequest request) {
+        return ResponseEntity.ok(
+                ApiResponse.ok("Status updated internally",
+                        applicationService.updateApplicationStatusInternal(id, request)));
+    }
+    @GetMapping("/internal/{id}/customer-user-id")
+    public ResponseEntity<Long> getCustomerUserId(@PathVariable Long id) {
+        return ResponseEntity.ok(
+                applicationService.getCustomerUserIdByApplication(id));
     }
 }

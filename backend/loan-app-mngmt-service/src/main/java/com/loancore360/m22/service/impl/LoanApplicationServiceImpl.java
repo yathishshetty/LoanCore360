@@ -1,5 +1,7 @@
 package com.loancore360.m22.service.impl;
 
+import com.loancore360.m22.client.AppraisalServiceClient;
+import com.loancore360.m22.client.NotificationClient;
 import com.loancore360.m22.client.ProductServiceClient;
 import com.loancore360.m22.constant.*;
 import com.loancore360.m22.dto.request.*;
@@ -18,6 +20,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -37,6 +41,8 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
     private final LoanApplicationRepository applicationRepository;
     private final CustomerRepository customerRepository;
     private final LoanDocumentRepository documentRepository;
+    private final AppraisalServiceClient appraisalServiceClient;
+    private final NotificationClient notificationClient;
 
     @Override
     @Transactional
@@ -206,11 +212,61 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
     public LoanApplicationResponse submitApplication(Long id) {
         LoanApplication app = findById(id);
         if (app.getStatus() != LoanApplicationStatus.DRAFT) {
-            throw new BusinessException("Only DRAFT applications can be submitted. Current status: " + app.getStatus());
+            throw new BusinessException(
+                    "Only DRAFT applications can be submitted. Current status: "
+                            + app.getStatus());
         }
         app.setStatus(LoanApplicationStatus.SUBMITTED);
+        LoanApplication saved = applicationRepository.save(app);
         log.info("Application {} submitted", id);
-        return toResponse(applicationRepository.save(app));
+
+        ServletRequestAttributes attrs =
+                (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+        Long analystId = (attrs != null)
+                ? (Long) attrs.getRequest().getAttribute("userId")
+                : null;
+        if (analystId == null) {
+            log.warn("userId missing from request context for application {}", id);
+        }
+
+        final Long finalAnalystId = analystId;
+        final Long customerUserId = saved.getCustomer().getUserId();
+        final Long applicationId = saved.getApplicationId();
+
+        org.springframework.transaction.support.TransactionSynchronizationManager
+                .registerSynchronization(
+                        new org.springframework.transaction.support.TransactionSynchronization() {
+                            @Override
+                            public void afterCommit() {
+                                try {
+                                    appraisalServiceClient.triggerAppraisal(
+                                            new AppraisalTriggerRequest(id, finalAnalystId));
+                                    log.info("Appraisal auto-triggered for application {}", id);
+                                } catch (Exception e) {
+                                    log.error("Appraisal trigger failed for application {} — {}",
+                                            id, e.getMessage());
+                                }
+                                try {
+                                    if (customerUserId != null) {
+                                        notificationClient.sendNotification(
+                                                new NotificationRequest(
+                                                        customerUserId,
+                                                        applicationId,
+                                                        "Your loan application #" + applicationId
+                                                                + " has been submitted successfully.",
+                                                        "APPLICATION_STATUS",
+                                                        "SUBMITTED"
+                                                ));
+                                    }
+                                } catch (Exception e) {
+                                    log.warn("Notification failed for application {}: {}",
+                                            applicationId, e.getMessage());
+                                }
+                            }
+                        }
+                );
+
+        return toResponse(saved);
     }
 
     @Override
@@ -222,6 +278,47 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
         LoanApplicationStatus next = request.status();
 
         validateTransition(current, next);
+
+        // ── Auto-trigger appraisal when moving to UNDER_REVIEW ────────────────
+        if (next == LoanApplicationStatus.UNDER_REVIEW) {
+            try {
+                ServletRequestAttributes attrs =
+                        (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+                Long analystId = (attrs != null)
+                        ? (Long) attrs.getRequest().getAttribute("userId")
+                        : null;
+                if (analystId == null) {
+                    throw new BusinessException("Cannot determine analyst — userId missing from request context.");
+                }
+                appraisalServiceClient.triggerAppraisal(
+                        new AppraisalTriggerRequest(id, analystId));
+                log.info("Appraisal auto-triggered for application {} by analyst {}", id, analystId);
+            } catch (BusinessException e) {
+                throw e;
+            } catch (Exception e) {
+                log.error("Appraisal trigger failed for application {} — {}", id, e.getMessage());
+                throw new BusinessException(
+                        "Failed to trigger appraisal. Cannot move to UNDER_REVIEW.");
+            }
+        }
+
+        // ── Block APPROVED if no Approved decision in ApprovalStage ──────────
+        if (next == LoanApplicationStatus.APPROVED) {
+            try {
+                Boolean approved = appraisalServiceClient.isApproved(id);
+                if (approved == null || !approved) {
+                    throw new BusinessException(
+                            "Cannot approve application " + id +
+                                    " — no Approved decision found in appraisal stages.");
+                }
+            } catch (BusinessException e) {
+                throw e;
+            } catch (Exception e) {
+                log.error("Appraisal approval check failed for application {} — {}", id, e.getMessage());
+                throw new BusinessException(
+                        "Unable to verify appraisal decision. Cannot approve.");
+            }
+        }
 
         app.setStatus(next);
         if (request.remarks() != null) app.setRemarks(request.remarks());
@@ -442,5 +539,58 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
 
     public LoanApplicationResponse getApplicationByIdInternal(Long id) {
         return toResponse(findById(id));
+    }
+    @Override
+    @Transactional
+    public LoanApplicationResponse updateApplicationStatusInternal(
+            Long id, InternalStatusUpdateRequest request) {
+        LoanApplication app = findById(id);
+        LoanApplicationStatus next = LoanApplicationStatus.valueOf(request.status());
+        LoanApplicationStatus current = app.getStatus();
+
+        if (next != LoanApplicationStatus.APPROVED
+                && next != LoanApplicationStatus.REJECTED
+                && next != LoanApplicationStatus.UNDER_REVIEW) {
+            throw new BusinessException(
+                    "Internal status update only supports APPROVED, REJECTED or UNDER_REVIEW");
+        }
+
+        validateTransition(current, next);
+
+        // ── Capture BEFORE save while customer is definitely loaded ──────────
+        Long customerUserId = app.getCustomer().getUserId();
+        log.info("DEBUG NT-2 — customerUserId={} next={}", customerUserId, next);
+        app.setStatus(next);
+        if (request.remarks() != null) app.setRemarks(request.remarks());
+        log.info("Application {} internally updated from {} to {}", id, current, next);
+        applicationRepository.save(app);
+
+        // ── Notify customer ───────────────────────────────────────────────────
+        try {
+            if (customerUserId != null) {
+                String msg = switch (next) {
+                    case UNDER_REVIEW -> "Your loan application #" + id
+                            + " is now under review.";
+                    case APPROVED -> "Congratulations! Your loan application #"
+                            + id + " has been approved.";
+                    case REJECTED -> "Your loan application #" + id
+                            + " has been rejected.";
+                    default -> null;
+                };
+                if (msg != null) {
+                    notificationClient.sendNotification(new NotificationRequest(
+                            customerUserId, id, msg, "APPLICATION_STATUS", next.name()
+                    ));
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Notification failed for application {}: {}", id, e.getMessage());
+        }
+
+        return toResponse(findById(id));
+    }
+    @Override
+    public Long getCustomerUserIdByApplication(Long applicationId) {
+        return findById(applicationId).getCustomer().getUserId();
     }
 }

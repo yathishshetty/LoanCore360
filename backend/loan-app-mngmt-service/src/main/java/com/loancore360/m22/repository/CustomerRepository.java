@@ -10,12 +10,15 @@ import java.util.List;
 import java.util.Optional;
 
 public interface CustomerRepository extends JpaRepository<Customer, Long> {
+    boolean existsByContactInfo(String contactInfo);
     Optional<Customer> findByContactInfo(String contactInfo);
     List<Customer> findByNameContainingIgnoreCase(String name);
     List<Customer> findBySegment(CustomerSegment segment);
     List<Customer> findByKycStatus(KYCStatus kycStatus);
-    List<Customer> findByCustomerStatus(CustomerStatus customerStatus);
-    boolean existsByContactInfo(String contactInfo);
+    List<Customer> findByCustomerStatus(CustomerStatus status);
+    long countByCustomerStatus(CustomerStatus status);
     long countBySegment(CustomerSegment segment);
-    long countByCustomerStatus(CustomerStatus customerStatus);
+    // ── userId linkage ────────────────────────────────────────────────────
+    Optional<Customer> findByUserId(Long userId);
+    boolean existsByUserId(Long userId);
 }
