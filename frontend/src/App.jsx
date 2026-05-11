@@ -49,7 +49,7 @@ import CollectionsDashboard from './pages/collections/CollectionsDashboard';
 import OverdueAccounts from './pages/collections/OverdueAccounts';
 import Buckets from './pages/collections/Buckets';
 import ActionLog from './pages/collections/ActionLog';
-
+import Loader from './components/common/Loader';
 // Admin pages
 import AdminDashboard from './pages/admin/AdminDashboard';
 import Products from './pages/admin/Products';
@@ -60,7 +60,9 @@ import Reports from './pages/admin/Reports';
 import AuditLogs from './pages/admin/AuditLogs';
 
 const HomeRedirect = () => {
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, loading } = useAuth();
+
+  if (loading) return <Loader message="Redirecting..." />;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
   return <Navigate to={ROLE_HOMEPAGE[user?.role] || '/login'} replace />;
 };

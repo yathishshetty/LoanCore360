@@ -1,29 +1,68 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { applicationApi } from '../../api/applicationApi';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
 import EmptyState from '../../components/common/EmptyState';
-import { formatCurrency, formatDate } from '../../utils/helpers';
+import CustomerSetup from '../../components/common/CustomerSetup';
+import { formatCurrency, formatDate, formatStatusLabel } from '../../utils/helpers';
+import { APPLICATION_STATUS } from '../../utils/constants';
+import { toast } from 'react-toastify';
 
 const MyApplications = () => {
-  const { user } = useAuth();
+  const { customerId } = useAuth();
   const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  const fetchAll = useCallback(async () => {
+    if (!customerId) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const data = await applicationApi.getByCustomer(customerId);
+      setApplications(data || []);
+    } catch {
+      setApplications([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [customerId]);
+
   useEffect(() => {
-    const fetch = async () => {
-      try {
-        const data = await applicationApi.getByCustomer(user.id);
-        setApplications(data || []);
-      } catch {
-        // handled
-      } finally {
-        setLoading(false);
-      }
-    };
-    if (user?.id) fetch();
-  }, [user]);
+    fetchAll();
+  }, [fetchAll]);
+
+  const handleSubmit = async (id) => {
+    try {
+      await applicationApi.submit(id);
+      toast.success('Application submitted for review');
+      fetchAll();
+    } catch {
+      // handled
+    }
+  };
+
+  const handleDelete = async (id) => {
+    if (!window.confirm('Delete this draft application?')) return;
+    try {
+      await applicationApi.delete(id);
+      toast.success('Application deleted');
+      fetchAll();
+    } catch {
+      // handled
+    }
+  };
+
+  if (!customerId) {
+    return (
+      <div>
+        <div className="page-header"><h1 className="page-title">My Applications</h1></div>
+        <CustomerSetup onComplete={fetchAll} />
+      </div>
+    );
+  }
 
   if (loading) return <Loader />;
 
@@ -37,11 +76,7 @@ const MyApplications = () => {
       </div>
 
       {applications.length === 0 ? (
-        <EmptyState
-          icon="📋"
-          title="No applications yet"
-          message="Apply for a loan to get started"
-        />
+        <EmptyState icon="📋" title="No applications yet" message="Apply for a loan to get started" />
       ) : (
         <div className="table-container">
           <table className="table">
@@ -53,17 +88,36 @@ const MyApplications = () => {
                 <th>Tenure</th>
                 <th>Applied On</th>
                 <th>Status</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {applications.map((app) => (
                 <tr key={app.applicationId}>
                   <td><strong>#{app.applicationId}</strong></td>
-                  <td>{app.productName || '-'}</td>
+                  <td>{app.productName || `#${app.productId}`}</td>
                   <td>{formatCurrency(app.requestedAmount)}</td>
                   <td>{app.tenureMonths} months</td>
                   <td>{formatDate(app.applicationDate)}</td>
-                  <td><Badge status={app.status} /></td>
+                  <td><Badge status={app.status} label={formatStatusLabel(app.status)} /></td>
+                  <td>
+                    {app.status === APPLICATION_STATUS.DRAFT && (
+                      <>
+                        <button
+                          className="btn btn-success btn-sm"
+                          onClick={() => handleSubmit(app.applicationId)}
+                        >
+                          Submit
+                        </button>{' '}
+                        <button
+                          className="btn btn-danger btn-sm"
+                          onClick={() => handleDelete(app.applicationId)}
+                        >
+                          Delete
+                        </button>
+                      </>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>

@@ -1,33 +1,36 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { customerApi } from '../../api/customerApi';
-import { productApi } from '../../api/productApi';
+import { productApi, interestRuleApi } from '../../api/productApi';
 import { applicationApi } from '../../api/applicationApi';
 import { calculateEMI, formatCurrency } from '../../utils/helpers';
+import { PRODUCT_STATUS } from '../../utils/constants';
 import { toast } from 'react-toastify';
 
 const NewApplication = () => {
   const navigate = useNavigate();
   const [customers, setCustomers] = useState([]);
   const [products, setProducts] = useState([]);
+  const [currentRate, setCurrentRate] = useState(null);
   const [formData, setFormData] = useState({
     customerId: '',
     productId: '',
     requestedAmount: '',
     tenureMonths: '',
-    purpose: '',
+    remarks: '',
   });
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     const fetch = async () => {
       try {
-        const [c, p] = await Promise.all([
-          customerApi.getAll(),
-          productApi.getAll({ status: 'Active' }),
+        const [customersResp, productsResp] = await Promise.all([
+          customerApi.getAll().catch(() => []),
+          productApi.getByStatus(PRODUCT_STATUS.ACTIVE).catch(() => []),
         ]);
-        setCustomers(c || []);
-        setProducts(p || []);
+        setCustomers(customersResp || []);
+        const list = Array.isArray(productsResp) ? productsResp : productsResp?.content || [];
+        setProducts(list);
       } catch {
         // handled
       }
@@ -36,15 +39,31 @@ const NewApplication = () => {
   }, []);
 
   const selectedProduct = products.find(
-    (p) => p.productId === parseInt(formData.productId)
+    (p) => Number(p.productId) === Number(formData.productId)
   );
 
+  useEffect(() => {
+    const loadRate = async () => {
+      if (!formData.productId) {
+        setCurrentRate(null);
+        return;
+      }
+      try {
+        const rule = await interestRuleApi.current(formData.productId);
+        setCurrentRate(rule?.interestRate ?? null);
+      } catch {
+        setCurrentRate(null);
+      }
+    };
+    loadRate();
+  }, [formData.productId]);
+
   const estimatedEMI =
-    selectedProduct && formData.requestedAmount && formData.tenureMonths
+    selectedProduct && formData.requestedAmount && formData.tenureMonths && currentRate
       ? calculateEMI(
           parseFloat(formData.requestedAmount),
-          selectedProduct.interestRate || 10,
-          parseInt(formData.tenureMonths)
+          parseFloat(currentRate),
+          parseInt(formData.tenureMonths, 10)
         )
       : 0;
 
@@ -53,13 +72,13 @@ const NewApplication = () => {
     setSubmitting(true);
     try {
       await applicationApi.create({
-        ...formData,
-        customerId: parseInt(formData.customerId),
-        productId: parseInt(formData.productId),
+        customerId: parseInt(formData.customerId, 10),
+        productId: parseInt(formData.productId, 10),
         requestedAmount: parseFloat(formData.requestedAmount),
-        tenureMonths: parseInt(formData.tenureMonths),
+        tenureMonths: parseInt(formData.tenureMonths, 10),
+        remarks: formData.remarks,
       });
-      toast.success('Application created successfully');
+      toast.success('Application created successfully (Draft)');
       navigate('/branch/applications');
     } catch {
       // handled
@@ -88,7 +107,7 @@ const NewApplication = () => {
                 <option value="">Select a customer</option>
                 {customers.map((c) => (
                   <option key={c.customerId} value={c.customerId}>
-                    {c.name} - {c.email}
+                    #{c.customerId} — {c.name} ({c.contactInfo})
                   </option>
                 ))}
               </select>
@@ -108,6 +127,9 @@ const NewApplication = () => {
                   </option>
                 ))}
               </select>
+              {currentRate != null && (
+                <small className="text-muted">Current Rate: {currentRate}% p.a.</small>
+              )}
             </div>
           </div>
 
@@ -118,10 +140,8 @@ const NewApplication = () => {
                 type="number"
                 className="form-control"
                 value={formData.requestedAmount}
-                onChange={(e) =>
-                  setFormData({ ...formData, requestedAmount: e.target.value })
-                }
-                min={selectedProduct?.minAmount}
+                onChange={(e) => setFormData({ ...formData, requestedAmount: e.target.value })}
+                min={selectedProduct?.minAmount || 1000}
                 max={selectedProduct?.maxAmount}
                 required
               />
@@ -137,11 +157,9 @@ const NewApplication = () => {
                 type="number"
                 className="form-control"
                 value={formData.tenureMonths}
-                onChange={(e) =>
-                  setFormData({ ...formData, tenureMonths: e.target.value })
-                }
-                min={selectedProduct?.minTenure}
-                max={selectedProduct?.maxTenure}
+                onChange={(e) => setFormData({ ...formData, tenureMonths: e.target.value })}
+                min={selectedProduct?.minTenure || 1}
+                max={selectedProduct?.maxTenure || 360}
                 required
               />
               {selectedProduct && (
@@ -153,24 +171,17 @@ const NewApplication = () => {
           </div>
 
           <div className="form-group">
-            <label className="form-label">Purpose</label>
+            <label className="form-label">Remarks</label>
             <textarea
               className="form-control"
               rows="3"
-              value={formData.purpose}
-              onChange={(e) => setFormData({ ...formData, purpose: e.target.value })}
+              value={formData.remarks}
+              onChange={(e) => setFormData({ ...formData, remarks: e.target.value })}
             />
           </div>
 
           {estimatedEMI > 0 && (
-            <div
-              style={{
-                background: '#eff6ff',
-                padding: 16,
-                borderRadius: 8,
-                marginBottom: 16,
-              }}
-            >
+            <div style={{ background: '#eff6ff', padding: 16, borderRadius: 8, marginBottom: 16 }}>
               <div className="text-muted" style={{ fontSize: 13 }}>Estimated EMI</div>
               <div style={{ fontSize: 22, fontWeight: 700, color: '#1e40af' }}>
                 {formatCurrency(estimatedEMI)} / month

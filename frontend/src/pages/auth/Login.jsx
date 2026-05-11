@@ -7,7 +7,7 @@ import './Auth.css';
 const Login = () => {
   const navigate = useNavigate();
   const { login } = useAuth();
-  const [formData, setFormData] = useState({ email: '', password: '' });
+  const [formData, setFormData] = useState({ username: '', password: '' });
   const [loading, setLoading] = useState(false);
 
   const handleChange = (e) => {
@@ -18,9 +18,9 @@ const Login = () => {
     e.preventDefault();
     setLoading(true);
     try {
-      const user = await login(formData);
-      navigate(ROLE_HOMEPAGE[user.role] || '/');
-    } catch (err) {
+      const u = await login(formData);
+      navigate(ROLE_HOMEPAGE[u.role] || '/');
+    } catch {
       // toast handled by interceptor
     } finally {
       setLoading(false);
@@ -50,20 +50,19 @@ const Login = () => {
       <div className="auth-right">
         <div className="auth-form-wrapper">
           <h2>Welcome Back</h2>
-          <p className="text-muted mb-4">
-            Sign in to access your dashboard
-          </p>
+          <p className="text-muted mb-4">Sign in to access your dashboard</p>
           <form onSubmit={handleSubmit}>
             <div className="form-group">
-              <label className="form-label">Email Address</label>
+              <label className="form-label">Username</label>
               <input
-                type="email"
-                name="email"
+                type="text"
+                name="username"
                 className="form-control"
-                value={formData.email}
+                value={formData.username}
                 onChange={handleChange}
                 required
-                placeholder="user@bank.com"
+                autoComplete="username"
+                placeholder="your-username"
               />
             </div>
             <div className="form-group">
@@ -75,6 +74,7 @@ const Login = () => {
                 value={formData.password}
                 onChange={handleChange}
                 required
+                autoComplete="current-password"
                 placeholder="••••••••"
               />
             </div>

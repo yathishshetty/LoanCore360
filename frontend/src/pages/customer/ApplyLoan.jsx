@@ -1,45 +1,65 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { productApi } from '../../api/productApi';
+import { productApi, interestRuleApi } from '../../api/productApi';
 import { applicationApi } from '../../api/applicationApi';
+import CustomerSetup from '../../components/common/CustomerSetup';
 import { calculateEMI, formatCurrency } from '../../utils/helpers';
+import { PRODUCT_STATUS } from '../../utils/constants';
 import { toast } from 'react-toastify';
 
 const ApplyLoan = () => {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { customerId } = useAuth();
   const [products, setProducts] = useState([]);
+  const [currentRate, setCurrentRate] = useState(null);
   const [formData, setFormData] = useState({
     productId: '',
     requestedAmount: '',
     tenureMonths: '',
-    purpose: '',
+    remarks: '',
   });
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     const fetchProducts = async () => {
       try {
-        const data = await productApi.getAll({ status: 'Active' });
-        setProducts(data || []);
+        const data = await productApi.getByStatus(PRODUCT_STATUS.ACTIVE);
+        const list = Array.isArray(data) ? data : data?.content || [];
+        setProducts(list);
       } catch {
-        // handled
+        setProducts([]);
       }
     };
     fetchProducts();
   }, []);
 
   const selectedProduct = products.find(
-    (p) => p.productId === parseInt(formData.productId)
+    (p) => Number(p.productId) === Number(formData.productId)
   );
 
+  useEffect(() => {
+    const loadRate = async () => {
+      if (!formData.productId) {
+        setCurrentRate(null);
+        return;
+      }
+      try {
+        const rule = await interestRuleApi.current(formData.productId);
+        setCurrentRate(rule?.interestRate ?? null);
+      } catch {
+        setCurrentRate(null);
+      }
+    };
+    loadRate();
+  }, [formData.productId]);
+
   const estimatedEMI =
-    selectedProduct && formData.requestedAmount && formData.tenureMonths
+    selectedProduct && formData.requestedAmount && formData.tenureMonths && currentRate
       ? calculateEMI(
           parseFloat(formData.requestedAmount),
-          selectedProduct.interestRate || 10,
-          parseInt(formData.tenureMonths)
+          parseFloat(currentRate),
+          parseInt(formData.tenureMonths, 10)
         )
       : 0;
 
@@ -49,16 +69,20 @@ const ApplyLoan = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!customerId) {
+      toast.error('Please complete your customer profile first');
+      return;
+    }
     setSubmitting(true);
     try {
       await applicationApi.create({
-        ...formData,
-        customerId: user.id,
-        productId: parseInt(formData.productId),
+        customerId,
+        productId: parseInt(formData.productId, 10),
         requestedAmount: parseFloat(formData.requestedAmount),
-        tenureMonths: parseInt(formData.tenureMonths),
+        tenureMonths: parseInt(formData.tenureMonths, 10),
+        remarks: formData.remarks,
       });
-      toast.success('Loan application submitted successfully!');
+      toast.success('Loan application created (Draft)');
       navigate('/customer/applications');
     } catch {
       // handled
@@ -66,6 +90,17 @@ const ApplyLoan = () => {
       setSubmitting(false);
     }
   };
+
+  if (!customerId) {
+    return (
+      <div>
+        <div className="page-header">
+          <h1 className="page-title">Apply for a Loan</h1>
+        </div>
+        <CustomerSetup />
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -90,7 +125,7 @@ const ApplyLoan = () => {
               <option value="">Select a loan product</option>
               {products.map((p) => (
                 <option key={p.productId} value={p.productId}>
-                  {p.name} ({p.category}) - {formatCurrency(p.minAmount)} to {formatCurrency(p.maxAmount)}
+                  {p.name} ({p.category}) — {formatCurrency(p.minAmount)} to {formatCurrency(p.maxAmount)}
                 </option>
               ))}
             </select>
@@ -108,8 +143,10 @@ const ApplyLoan = () => {
             >
               <strong>Product Details:</strong>
               <div style={{ marginTop: 8 }}>
-                Interest Method: <strong>{selectedProduct.interestMethod}</strong> |{' '}
-                Tenure: <strong>{selectedProduct.minTenure} - {selectedProduct.maxTenure} months</strong>
+                Tenure: <strong>{selectedProduct.minTenure}–{selectedProduct.maxTenure} months</strong>
+                {currentRate != null && (
+                  <> | Current Rate: <strong>{currentRate}% p.a.</strong></>
+                )}
               </div>
             </div>
           )}
@@ -123,7 +160,7 @@ const ApplyLoan = () => {
                 className="form-control"
                 value={formData.requestedAmount}
                 onChange={handleChange}
-                min={selectedProduct?.minAmount}
+                min={selectedProduct?.minAmount || 1000}
                 max={selectedProduct?.maxAmount}
                 required
               />
@@ -136,20 +173,20 @@ const ApplyLoan = () => {
                 className="form-control"
                 value={formData.tenureMonths}
                 onChange={handleChange}
-                min={selectedProduct?.minTenure}
-                max={selectedProduct?.maxTenure}
+                min={selectedProduct?.minTenure || 1}
+                max={selectedProduct?.maxTenure || 360}
                 required
               />
             </div>
           </div>
 
           <div className="form-group">
-            <label className="form-label">Purpose</label>
+            <label className="form-label">Remarks</label>
             <textarea
-              name="purpose"
+              name="remarks"
               className="form-control"
               rows="3"
-              value={formData.purpose}
+              value={formData.remarks}
               onChange={handleChange}
               placeholder="Describe the purpose of the loan..."
             />
@@ -177,7 +214,7 @@ const ApplyLoan = () => {
 
           <div className="flex gap-2">
             <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? 'Submitting...' : 'Submit Application'}
+              {submitting ? 'Submitting...' : 'Create Draft Application'}
             </button>
             <button
               type="button"

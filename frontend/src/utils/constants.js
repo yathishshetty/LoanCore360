@@ -17,12 +17,20 @@ export const ROLE_LABELS = {
 };
 
 export const APPLICATION_STATUS = {
-  DRAFT: 'Draft',
-  SUBMITTED: 'Submitted',
-  UNDER_REVIEW: 'UnderReview',
-  APPROVED: 'Approved',
-  REJECTED: 'Rejected',
+  DRAFT: 'DRAFT',
+  SUBMITTED: 'SUBMITTED',
+  UNDER_REVIEW: 'UNDER_REVIEW',
+  APPROVED: 'APPROVED',
+  REJECTED: 'REJECTED',
 };
+
+export const APPLICATION_STATUS_OPTIONS = [
+  { value: 'DRAFT', label: 'Draft' },
+  { value: 'SUBMITTED', label: 'Submitted' },
+  { value: 'UNDER_REVIEW', label: 'Under Review' },
+  { value: 'APPROVED', label: 'Approved' },
+  { value: 'REJECTED', label: 'Rejected' },
+];
 
 export const LOAN_STATUS = {
   ACTIVE: 'Active',
@@ -31,16 +39,82 @@ export const LOAN_STATUS = {
 };
 
 export const KYC_STATUS = {
-  PENDING: 'Pending',
-  VERIFIED: 'Verified',
-  REJECTED: 'Rejected',
+  PENDING: 'PENDING',
+  VERIFIED: 'VERIFIED',
+  REJECTED: 'REJECTED',
 };
 
-export const PRODUCT_CATEGORIES = ['TermLoan', 'OD', 'CC', 'Mortgage'];
+export const CUSTOMER_STATUS = {
+  ACTIVE: 'ACTIVE',
+  BLACKLISTED: 'BLACKLISTED',
+  CLOSED: 'CLOSED',
+};
 
-export const INTEREST_METHODS = ['Flat', 'Reducing'];
+export const CUSTOMER_SEGMENT = {
+  RETAIL: 'RETAIL',
+  CORPORATE: 'CORPORATE',
+};
+
+export const SCHEDULE_STATUS = {
+  DUE: 'DUE',
+  PAID: 'PAID',
+  OVERDUE: 'OVERDUE',
+  WAIVED: 'WAIVED',
+};
+
+export const REPAYMENT_STATUS = {
+  PENDING: 'PENDING',
+  SUCCESS: 'SUCCESS',
+  FAILED: 'FAILED',
+};
+
+export const PRODUCT_STATUS = {
+  ACTIVE: 'ACTIVE',
+  INACTIVE: 'INACTIVE',
+  RETIRED: 'RETIRED',
+};
+
+export const PRODUCT_CATEGORIES = [
+  'TermLoan',
+  'OverdraftLoan',
+  'CreditLine',
+  'ConsumerLoan',
+  'BusinessLoan',
+];
+
+export const INTEREST_METHODS = ['FLAT', 'REDUCING'];
+
+// ChargeType — no @JsonProperty → use exact Java enum names
+export const CHARGE_TYPES = ['Processing', 'Prepayment', 'Penal'];
+
+// ChargeMode — has @JsonProperty("FLAT") / @JsonProperty("PERCENT") → use uppercase
+export const CHARGE_MODES = ['FLAT', 'PERCENT'];
+
+export const APPROVAL_DECISIONS = ['APPROVE', 'REJECT', 'PENDING'];
+
+export const VERIFICATION_STATUS = ['PENDING', 'VERIFIED', 'REJECTED'];
+
+export const REPAYMENT_COMPONENTS = ['PRINCIPAL', 'INTEREST', 'PENALTY', 'CHARGES'];
+
+export const ENTRY_TYPES = ['DEBIT', 'CREDIT'];
+
+export const ACTION_TYPES = ['Call', 'Visit', 'Email', 'Notice'];
+
+export const DOCUMENT_TYPES = [
+  'ID_PROOF',
+  'ADDRESS_PROOF',
+  'INCOME_PROOF',
+  'BANK_STATEMENT',
+  'PROPERTY_DEED',
+  'PHOTO',
+  'OTHER',
+];
 
 export const DELINQUENCY_BUCKETS = ['0-30', '31-60', '61-90', '90+'];
+
+export const DISBURSEMENT_MODES = ['NEFT', 'RTGS', 'Transfer'];
+
+export const REPAYMENT_MODES = ['Cash', 'NEFT', 'UPI', 'Cheque', 'NetBanking', 'RTGS'];
 
 export const ROLE_HOMEPAGE = {
   CUSTOMER: '/customer/dashboard',
@@ -49,4 +123,18 @@ export const ROLE_HOMEPAGE = {
   OPERATIONS: '/operations/dashboard',
   COLLECTIONS: '/collections/dashboard',
   ADMIN: '/admin/dashboard',
+};
+
+// Service prefixes via API gateway (Spring Cloud Gateway, lower-case-service-id)
+export const SERVICE = {
+  IDENTITY: '/identity-service',
+  LOAN_APP: '/loancore360-m22',
+  PRODUCT: '/product-service',
+  APPRAISAL: '/appraisal-service',
+  LOAN_ACCOUNT: '/loanaccountanddisbursement',
+  LOAN_SERVICING: '/loan-servicing-service',
+  COLLECTIONS: '/delinquency-collections-npamodule',
+  GL_LEDGER: '/gl-ledger-service',
+  ANALYTICS: '/loancore360-analytics',
+  NOTIFICATION: '/notification',
 };
