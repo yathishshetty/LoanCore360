@@ -37,7 +37,6 @@ const MENU_BY_ROLE = {
     { path: '/collections/overdue', label: 'Overdue Accounts', icon: '⚠️' },
     { path: '/collections/buckets', label: 'Buckets', icon: '📊' },
     { path: '/collections/actions', label: 'Action Log', icon: '📞' },
-    { path: '/collections/sync-status', label: 'Sync DPD Status', icon: '🔄' },
   ],
   [ROLES.ADMIN]: [
     { path: '/admin/dashboard', label: 'Dashboard', icon: '🏠' },

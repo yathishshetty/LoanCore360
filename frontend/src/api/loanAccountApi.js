@@ -1,14 +1,19 @@
 import axiosClient from './axiosClient';
+import { SERVICE } from '../utils/constants';
+
+const BASE = SERVICE.LOAN_ACCOUNT;
 
 export const loanAccountApi = {
-  getAll: (params) => axiosClient.get('/loan-accounts', { params }),
-  getById: (id) => axiosClient.get(`/loan-accounts/${id}`),
-  getByCustomer: (customerId) => axiosClient.get(`/loan-accounts/customer/${customerId}`),
-  create: (data) => axiosClient.post('/loan-accounts', data),
-  close: (id) => axiosClient.post(`/loan-accounts/${id}/close`),
-  // Disbursement
-  disburse: (loanAccountId, data) =>
-    axiosClient.post(`/loan-accounts/${loanAccountId}/disburse`, data),
-  getDisbursements: (loanAccountId) =>
-    axiosClient.get(`/loan-accounts/${loanAccountId}/disbursements`),
+  // POST /loanaccount/create
+  create: (data) => axiosClient.post(`${BASE}/loanaccount/create`, data),
+  // GET /loanaccount/{id}
+  getById: (id) => axiosClient.get(`${BASE}/loanaccount/${id}`),
+  // POST /loanaccount/{id}/status  body: {status}
+  updateStatus: (id, status) =>
+    axiosClient.post(`${BASE}/loanaccount/${id}/status`, { status }),
+};
+
+export const disbursementApi = {
+  // POST /disbursement/disburse
+  disburse: (data) => axiosClient.post(`${BASE}/disbursement/disburse`, data),
 };

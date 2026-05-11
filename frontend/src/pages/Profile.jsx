@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { ROLE_LABELS } from '../utils/constants';
 
 const Profile = () => {
-  const { user } = useAuth();
+  const { user, customerId } = useAuth();
 
   if (!user) return null;
 
@@ -29,31 +29,33 @@ const Profile = () => {
               fontWeight: 700,
             }}
           >
-            {user.name?.charAt(0).toUpperCase()}
+            {user.username?.charAt(0).toUpperCase()}
           </div>
           <div>
-            <h2 style={{ marginBottom: 4 }}>{user.name}</h2>
-            <p className="text-muted">{ROLE_LABELS[user.role]}</p>
+            <h2 style={{ marginBottom: 4 }}>{user.username}</h2>
+            <p className="text-muted">{ROLE_LABELS[user.role] || user.role}</p>
           </div>
         </div>
 
         <div className="form-row">
           <div>
             <p className="text-muted" style={{ fontSize: 12 }}>User ID</p>
-            <p><strong>#{user.id || user.userId}</strong></p>
+            <p><strong>#{user.userId ?? '-'}</strong></p>
           </div>
           <div>
-            <p className="text-muted" style={{ fontSize: 12 }}>Email</p>
-            <p><strong>{user.email}</strong></p>
-          </div>
-          <div>
-            <p className="text-muted" style={{ fontSize: 12 }}>Phone</p>
-            <p><strong>{user.phone || '-'}</strong></p>
+            <p className="text-muted" style={{ fontSize: 12 }}>Username</p>
+            <p><strong>{user.username}</strong></p>
           </div>
           <div>
             <p className="text-muted" style={{ fontSize: 12 }}>Role</p>
-            <p><strong>{ROLE_LABELS[user.role]}</strong></p>
+            <p><strong>{ROLE_LABELS[user.role] || user.role}</strong></p>
           </div>
+          {customerId != null && (
+            <div>
+              <p className="text-muted" style={{ fontSize: 12 }}>Customer ID</p>
+              <p><strong>#{customerId}</strong></p>
+            </div>
+          )}
         </div>
       </div>
     </div>

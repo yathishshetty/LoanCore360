@@ -5,54 +5,61 @@ import Badge from '../../components/common/Badge';
 import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
 import { formatCurrency } from '../../utils/helpers';
-import { PRODUCT_CATEGORIES, INTEREST_METHODS } from '../../utils/constants';
+import { PRODUCT_STATUS } from '../../utils/constants';
 import { toast } from 'react-toastify';
+
+// Must match backend @JsonProperty values on the Category enum
+const PRODUCT_CATEGORIES = [
+  { value: 'TERM_LOAN',    label: 'Term Loan' },
+  { value: 'OVERDRAFT',    label: 'Overdraft' },
+  { value: 'CASH_CREDIT',  label: 'Cash Credit' },
+  { value: 'MORTGAGE',     label: 'Mortgage' },
+];
+
+// Must match backend @JsonProperty values on the InterestMethod enum
+const INTEREST_METHODS = [
+  { value: 'FLAT_RATE',     label: 'Flat Rate' },
+  { value: 'REDUCING_RATE', label: 'Reducing Rate' },
+];
+
+const blank = {
+  name: '',
+  productCategory: 'TERM_LOAN',
+  minAmount: '',
+  maxAmount: '',
+  minTenure: '',
+  maxTenure: '',
+  interestMethod: 'FLAT_RATE',
+  status: PRODUCT_STATUS.ACTIVE,
+};
 
 const Products = () => {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState(null);
-  const [formData, setFormData] = useState({
-    name: '',
-    category: 'TermLoan',
-    minAmount: '',
-    maxAmount: '',
-    minTenure: '',
-    maxTenure: '',
-    interestMethod: 'Reducing',
-    interestRate: '',
-    status: 'Active',
-  });
+  const [formData, setFormData] = useState(blank);
 
-  const fetch = async () => {
+  const fetchAll = async () => {
+    setLoading(true);
     try {
-      const data = await productApi.getAll();
-      setProducts(data || []);
+      const data = await productApi.getAll({ size: 100 });
+      const list = Array.isArray(data) ? data : data?.content || [];
+      setProducts(list);
     } catch {
-      // handled
+      setProducts([]);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetch();
+    fetchAll();
   }, []);
 
   const openCreate = () => {
     setEditing(null);
-    setFormData({
-      name: '',
-      category: 'TermLoan',
-      minAmount: '',
-      maxAmount: '',
-      minTenure: '',
-      maxTenure: '',
-      interestMethod: 'Reducing',
-      interestRate: '',
-      status: 'Active',
-    });
+    setFormData(blank);
     setShowModal(true);
   };
 
@@ -60,14 +67,14 @@ const Products = () => {
     setEditing(p);
     setFormData({
       name: p.name || '',
-      category: p.category || 'TermLoan',
+      // Response returns `category` with the @JsonProperty serialized value e.g. "TERM_LOAN"
+      productCategory: p.category || p.productCategory || 'TERM_LOAN',
       minAmount: p.minAmount?.toString() || '',
       maxAmount: p.maxAmount?.toString() || '',
       minTenure: p.minTenure?.toString() || '',
       maxTenure: p.maxTenure?.toString() || '',
-      interestMethod: p.interestMethod || 'Reducing',
-      interestRate: p.interestRate?.toString() || '',
-      status: p.status || 'Active',
+      interestMethod: p.interestMethod || 'FLAT_RATE',
+      status: p.status || PRODUCT_STATUS.ACTIVE,
     });
     setShowModal(true);
   };
@@ -75,12 +82,14 @@ const Products = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     const payload = {
-      ...formData,
+      name: formData.name,
+      productCategory: formData.productCategory,   // "TERM_LOAN" | "OVERDRAFT" | ...
       minAmount: parseFloat(formData.minAmount),
       maxAmount: parseFloat(formData.maxAmount),
-      minTenure: parseInt(formData.minTenure),
-      maxTenure: parseInt(formData.maxTenure),
-      interestRate: parseFloat(formData.interestRate),
+      minTenure: formData.minTenure ? parseInt(formData.minTenure, 10) : null,
+      maxTenure: parseInt(formData.maxTenure, 10),
+      interestMethod: formData.interestMethod,      // "FLAT_RATE" | "REDUCING_RATE"
+      status: formData.status,                      // "ACTIVE" | "INACTIVE" | "RETIRED"
     };
     try {
       if (editing) {
@@ -91,9 +100,9 @@ const Products = () => {
         toast.success('Product created');
       }
       setShowModal(false);
-      fetch();
+      fetchAll();
     } catch {
-      // handled
+      // handled by interceptor
     }
   };
 
@@ -102,11 +111,28 @@ const Products = () => {
     try {
       await productApi.delete(id);
       toast.success('Product deleted');
-      fetch();
+      fetchAll();
     } catch {
       // handled
     }
   };
+
+  const handleStatus = async (id, status) => {
+    try {
+      await productApi.updateStatus(id, status);
+      toast.success(`Status updated to ${status}`);
+      fetchAll();
+    } catch {
+      // handled
+    }
+  };
+
+  // Helper: turn a serialized enum value into a readable label
+  const categoryLabel = (value) =>
+    PRODUCT_CATEGORIES.find((c) => c.value === value)?.label ?? value;
+
+  const interestLabel = (value) =>
+    INTEREST_METHODS.find((m) => m.value === value)?.label ?? value;
 
   if (loading) return <Loader />;
 
@@ -135,7 +161,6 @@ const Products = () => {
                 <th>Amount Range</th>
                 <th>Tenure</th>
                 <th>Method</th>
-                <th>Rate</th>
                 <th>Status</th>
                 <th>Actions</th>
               </tr>
@@ -145,16 +170,29 @@ const Products = () => {
                 <tr key={p.productId}>
                   <td>#{p.productId}</td>
                   <td><strong>{p.name}</strong></td>
-                  <td>{p.category}</td>
-                  <td>{formatCurrency(p.minAmount)} - {formatCurrency(p.maxAmount)}</td>
-                  <td>{p.minTenure}-{p.maxTenure}m</td>
-                  <td>{p.interestMethod}</td>
-                  <td>{p.interestRate}%</td>
+                  {/* Backend returns `category`, not `productCategory` */}
+                  <td>{categoryLabel(p.category || p.productCategory)}</td>
+                  <td>{formatCurrency(p.minAmount)} – {formatCurrency(p.maxAmount)}</td>
+                  <td>{p.minTenure || '—'} – {p.maxTenure}m</td>
+                  <td>{interestLabel(p.interestMethod)}</td>
                   <td><Badge status={p.status} /></td>
                   <td>
                     <button className="btn btn-outline btn-sm" onClick={() => openEdit(p)}>
                       Edit
                     </button>{' '}
+                    {p.status !== PRODUCT_STATUS.RETIRED && (
+                      <button
+                        className="btn btn-warning btn-sm"
+                        onClick={() => handleStatus(
+                          p.productId,
+                          p.status === PRODUCT_STATUS.ACTIVE
+                            ? PRODUCT_STATUS.INACTIVE
+                            : PRODUCT_STATUS.ACTIVE
+                        )}
+                      >
+                        {p.status === PRODUCT_STATUS.ACTIVE ? 'Deactivate' : 'Activate'}
+                      </button>
+                    )}{' '}
                     <button
                       className="btn btn-danger btn-sm"
                       onClick={() => handleDelete(p.productId)}
@@ -185,52 +223,59 @@ const Products = () => {
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 required
+                maxLength={150}
               />
             </div>
             <div className="form-group">
               <label className="form-label">Category *</label>
               <select
                 className="form-control"
-                value={formData.category}
-                onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                value={formData.productCategory}
+                onChange={(e) => setFormData({ ...formData, productCategory: e.target.value })}
               >
                 {PRODUCT_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>{c}</option>
+                  <option key={c.value} value={c.value}>{c.label}</option>
                 ))}
               </select>
             </div>
           </div>
+
           <div className="form-row">
             <div className="form-group">
               <label className="form-label">Min Amount *</label>
               <input
                 type="number"
+                step="0.01"
                 className="form-control"
                 value={formData.minAmount}
                 onChange={(e) => setFormData({ ...formData, minAmount: e.target.value })}
                 required
+                min="0.01"
               />
             </div>
             <div className="form-group">
               <label className="form-label">Max Amount *</label>
               <input
                 type="number"
+                step="0.01"
                 className="form-control"
                 value={formData.maxAmount}
                 onChange={(e) => setFormData({ ...formData, maxAmount: e.target.value })}
                 required
+                min="0.01"
               />
             </div>
           </div>
+
           <div className="form-row">
             <div className="form-group">
-              <label className="form-label">Min Tenure (months) *</label>
+              <label className="form-label">Min Tenure (months)</label>
               <input
                 type="number"
                 className="form-control"
                 value={formData.minTenure}
                 onChange={(e) => setFormData({ ...formData, minTenure: e.target.value })}
-                required
+                min="1"
               />
             </div>
             <div className="form-group">
@@ -241,49 +286,38 @@ const Products = () => {
                 value={formData.maxTenure}
                 onChange={(e) => setFormData({ ...formData, maxTenure: e.target.value })}
                 required
+                min="1"
               />
             </div>
           </div>
+
           <div className="form-row">
             <div className="form-group">
               <label className="form-label">Interest Method *</label>
               <select
                 className="form-control"
                 value={formData.interestMethod}
-                onChange={(e) =>
-                  setFormData({ ...formData, interestMethod: e.target.value })
-                }
+                onChange={(e) => setFormData({ ...formData, interestMethod: e.target.value })}
               >
                 {INTEREST_METHODS.map((m) => (
-                  <option key={m} value={m}>{m}</option>
+                  <option key={m.value} value={m.value}>{m.label}</option>
                 ))}
               </select>
             </div>
             <div className="form-group">
-              <label className="form-label">Default Interest Rate (%) *</label>
-              <input
-                type="number"
-                step="0.01"
+              <label className="form-label">Status *</label>
+              <select
                 className="form-control"
-                value={formData.interestRate}
-                onChange={(e) =>
-                  setFormData({ ...formData, interestRate: e.target.value })
-                }
-                required
-              />
+                value={formData.status}
+                onChange={(e) => setFormData({ ...formData, status: e.target.value })}
+              >
+                <option value={PRODUCT_STATUS.ACTIVE}>Active</option>
+                <option value={PRODUCT_STATUS.INACTIVE}>Inactive</option>
+                <option value={PRODUCT_STATUS.RETIRED}>Retired</option>
+              </select>
             </div>
           </div>
-          <div className="form-group">
-            <label className="form-label">Status</label>
-            <select
-              className="form-control"
-              value={formData.status}
-              onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-            >
-              <option value="Active">Active</option>
-              <option value="Inactive">Inactive</option>
-            </select>
-          </div>
+
           <button type="submit" className="btn btn-primary">
             {editing ? 'Update' : 'Create'} Product
           </button>

@@ -1,162 +1,55 @@
-import React, { useEffect, useState } from 'react';
-import { userApi } from '../../api/reportsApi';
-import Loader from '../../components/common/Loader';
-import Badge from '../../components/common/Badge';
-import EmptyState from '../../components/common/EmptyState';
-import Modal from '../../components/common/Modal';
+import React, { useState } from 'react';
+import { authApi } from '../../api/authApi';
 import { ROLES, ROLE_LABELS } from '../../utils/constants';
 import { toast } from 'react-toastify';
 
 const Users = () => {
-  const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [showModal, setShowModal] = useState(false);
-  const [editing, setEditing] = useState(null);
   const [formData, setFormData] = useState({
-    name: '',
+    username: '',
     email: '',
     phone: '',
-    role: 'CUSTOMER',
     password: '',
+    role: 'CUSTOMER',
   });
-
-  const fetch = async () => {
-    try {
-      const data = await userApi.getAll();
-      setUsers(data || []);
-    } catch {
-      // handled
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetch();
-  }, []);
-
-  const openCreate = () => {
-    setEditing(null);
-    setFormData({ name: '', email: '', phone: '', role: 'CUSTOMER', password: '' });
-    setShowModal(true);
-  };
-
-  const openEdit = (u) => {
-    setEditing(u);
-    setFormData({
-      name: u.name || '',
-      email: u.email || '',
-      phone: u.phone || '',
-      role: u.role || 'CUSTOMER',
-      password: '',
-    });
-    setShowModal(true);
-  };
+  const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setSubmitting(true);
     try {
-      if (editing) {
-        const { password, ...payload } = formData;
-        const updateData = password ? formData : payload;
-        await userApi.update(editing.userId, updateData);
-        toast.success('User updated');
-      } else {
-        await userApi.create(formData);
-        toast.success('User created');
-      }
-      setShowModal(false);
-      fetch();
+      const created = await authApi.register(formData);
+      toast.success(`User created: ${created?.username || formData.username}`);
+      setFormData({ username: '', email: '', phone: '', password: '', role: 'CUSTOMER' });
     } catch {
       // handled
+    } finally {
+      setSubmitting(false);
     }
   };
-
-  const handleDelete = async (id) => {
-    if (!window.confirm('Delete this user?')) return;
-    try {
-      await userApi.delete(id);
-      toast.success('User deleted');
-      fetch();
-    } catch {
-      // handled
-    }
-  };
-
-  if (loading) return <Loader />;
 
   return (
     <div>
       <div className="page-header">
         <div>
           <h1 className="page-title">Users & Roles</h1>
-          <p className="page-subtitle">Manage system users and access</p>
+          <p className="page-subtitle">Provision new users for any role</p>
         </div>
-        <button className="btn btn-primary" onClick={openCreate}>
-          + New User
-        </button>
       </div>
 
-      {users.length === 0 ? (
-        <EmptyState icon="👤" title="No users found" />
-      ) : (
-        <div className="table-container">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Phone</th>
-                <th>Role</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((u) => (
-                <tr key={u.userId}>
-                  <td>#{u.userId}</td>
-                  <td><strong>{u.name}</strong></td>
-                  <td>{u.email}</td>
-                  <td>{u.phone}</td>
-                  <td>
-                    <Badge status="Active" label={ROLE_LABELS[u.role] || u.role} />
-                  </td>
-                  <td>
-                    <button className="btn btn-outline btn-sm" onClick={() => openEdit(u)}>
-                      Edit
-                    </button>{' '}
-                    <button
-                      className="btn btn-danger btn-sm"
-                      onClick={() => handleDelete(u.userId)}
-                    >
-                      Delete
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      <Modal
-        isOpen={showModal}
-        onClose={() => setShowModal(false)}
-        title={editing ? 'Edit User' : 'New User'}
-      >
+      <div className="card" style={{ maxWidth: 720 }}>
+        <h3 className="card-title">Create New User</h3>
         <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label className="form-label">Full Name *</label>
-            <input
-              type="text"
-              className="form-control"
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              required
-            />
-          </div>
           <div className="form-row">
+            <div className="form-group">
+              <label className="form-label">Username *</label>
+              <input
+                type="text"
+                className="form-control"
+                value={formData.username}
+                onChange={(e) => setFormData({ ...formData, username: e.target.value })}
+                required
+              />
+            </div>
             <div className="form-group">
               <label className="form-label">Email *</label>
               <input
@@ -167,6 +60,8 @@ const Users = () => {
                 required
               />
             </div>
+          </div>
+          <div className="form-row">
             <div className="form-group">
               <label className="form-label">Phone *</label>
               <input
@@ -177,8 +72,6 @@ const Users = () => {
                 required
               />
             </div>
-          </div>
-          <div className="form-row">
             <div className="form-group">
               <label className="form-label">Role *</label>
               <select
@@ -191,25 +84,27 @@ const Users = () => {
                 ))}
               </select>
             </div>
-            <div className="form-group">
-              <label className="form-label">
-                {editing ? 'New Password (optional)' : 'Password *'}
-              </label>
-              <input
-                type="password"
-                className="form-control"
-                value={formData.password}
-                onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                required={!editing}
-                minLength={6}
-              />
-            </div>
           </div>
-          <button type="submit" className="btn btn-primary">
-            {editing ? 'Update' : 'Create'} User
+          <div className="form-group">
+            <label className="form-label">Password *</label>
+            <input
+              type="password"
+              className="form-control"
+              value={formData.password}
+              onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+              required
+              minLength={6}
+            />
+          </div>
+          <button type="submit" className="btn btn-primary" disabled={submitting}>
+            {submitting ? 'Creating...' : 'Create User'}
           </button>
         </form>
-      </Modal>
+        <p className="text-muted" style={{ marginTop: 16, fontSize: 12 }}>
+          Note: The current backend does not expose a user list / update / delete endpoint; new
+          users are created via the registration endpoint.
+        </p>
+      </div>
     </div>
   );
 };

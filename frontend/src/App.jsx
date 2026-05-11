@@ -49,7 +49,6 @@ import CollectionsDashboard from './pages/collections/CollectionsDashboard';
 import OverdueAccounts from './pages/collections/OverdueAccounts';
 import Buckets from './pages/collections/Buckets';
 import ActionLog from './pages/collections/ActionLog';
-import SyncStatus from './pages/collections/SyncStatus';
 
 // Admin pages
 import AdminDashboard from './pages/admin/AdminDashboard';
@@ -160,7 +159,6 @@ const App = () => {
                 <Route path="overdue" element={<OverdueAccounts />} />
                 <Route path="buckets" element={<Buckets />} />
                 <Route path="actions" element={<ActionLog />} />
-                <Route path="sync-status" element={<SyncStatus />} />
               </Routes>
             </ProtectedRoute>
           }
