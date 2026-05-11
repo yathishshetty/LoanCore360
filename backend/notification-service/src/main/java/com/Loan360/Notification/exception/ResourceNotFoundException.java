@@ -1,8 +1,7 @@
-package com.loan.identity_service.exception;
+package com.Loan360.Notification.exception;
 
 public class ResourceNotFoundException extends RuntimeException {
     public ResourceNotFoundException(String message) {
-
         super(message);
     }
 }

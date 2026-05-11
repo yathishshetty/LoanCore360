@@ -2,6 +2,7 @@ package com.loancore360.loan_servicing_service.service;
 
 import com.loancore360.loan_servicing_service.client.GlLedgerClient;
 import com.loancore360.loan_servicing_service.client.LoanAccountClient;
+import com.loancore360.loan_servicing_service.client.NotificationClient;
 import com.loancore360.loan_servicing_service.dto.*;
 import com.loancore360.loan_servicing_service.entity.Repayment;
 import com.loancore360.loan_servicing_service.entity.RepaymentSchedule;
@@ -29,13 +30,13 @@ public class RepaymentService {
     private final RepaymentScheduleRepository scheduleRepository;
     private final GlLedgerClient glLedgerClient;
     private final LoanAccountClient loanAccountClient;
+    private final NotificationClient notificationClient;
+
     @Transactional
     public RepaymentResponse recordRepayment(RepaymentRequest request) {
 
-        // ── Chain 4: Validate LoanAccount EXISTS and is ACTIVE ────────────────
         validateLoanAccount(request.getLoanAccountId());
 
-        // ── Build and save repayment ──────────────────────────────────────────
         Repayment repayment = Repayment.builder()
                 .loanAccountId(request.getLoanAccountId())
                 .paidDate(request.getPaidDate())
@@ -47,13 +48,11 @@ public class RepaymentService {
 
         Repayment saved = repaymentRepository.save(repayment);
 
-        // Auto-reconcile schedule
         if (request.getComponent() == RepaymentComponent.PRINCIPAL
                 || request.getComponent() == RepaymentComponent.INTEREST) {
-            reconcileSchedule(request.getLoanAccountId(), getTotalRepaidAmount(request.getLoanAccountId()));
+            reconcileSchedule(request.getLoanAccountId(), request.getAmount());
         }
 
-        // Post CREDIT entry to GL — money flows IN from customer
         try {
             glLedgerClient.postEntry(LedgerEntryRequest.builder()
                     .loanAccountId(request.getLoanAccountId())
@@ -88,16 +87,16 @@ public class RepaymentService {
     @Transactional(readOnly = true)
     public RepaymentResponse getRepaymentById(Long repaymentId) {
         Repayment repayment = repaymentRepository.findById(repaymentId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Repayment not found with id: " + repaymentId));
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Repayment not found with id: " + repaymentId));
         return toResponse(repayment);
     }
 
     @Transactional
     public RepaymentResponse updateStatus(Long repaymentId, RepaymentStatusUpdateRequest request) {
         Repayment repayment = repaymentRepository.findById(repaymentId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Repayment not found with id: " + repaymentId));
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Repayment not found with id: " + repaymentId));
         repayment.setStatus(request.getStatus());
         return toResponse(repaymentRepository.save(repayment));
     }
@@ -107,30 +106,29 @@ public class RepaymentService {
         return repaymentRepository.sumSuccessfulRepaymentsByLoan(loanAccountId);
     }
 
-    private void reconcileSchedule(Long loanAccountId, BigDecimal totalPaid) {
-        List<RepaymentSchedule> allSchedules = scheduleRepository
+    /**
+     * Reconcile repayment schedule and trigger downstream lifecycle effects.
+     */
+    private void reconcileSchedule(Long loanAccountId, BigDecimal paidAmount) {
+
+        List<RepaymentSchedule> unpaid = scheduleRepository
                 .findByLoanAccountIdOrderByInstallmentNo(loanAccountId)
                 .stream()
+                .filter(s -> s.getStatus() == ScheduleStatus.DUE
+                        || s.getStatus() == ScheduleStatus.OVERDUE)
                 .sorted(Comparator.comparing(RepaymentSchedule::getInstallmentNo))
                 .toList();
 
-        BigDecimal remaining = totalPaid;
-        for (RepaymentSchedule schedule : allSchedules) {
-            if (schedule.getStatus() == ScheduleStatus.PAID) {
-                remaining = remaining.subtract(schedule.getTotalDue());
-            } else if (schedule.getStatus() == ScheduleStatus.DUE
-                    || schedule.getStatus() == ScheduleStatus.OVERDUE) {
-                if (remaining.compareTo(schedule.getTotalDue()) >= 0) {
-                    schedule.setStatus(ScheduleStatus.PAID);
-                    scheduleRepository.save(schedule);
-                    remaining = remaining.subtract(schedule.getTotalDue());
-                } else {
-                    break;
-                }
+        for (RepaymentSchedule schedule : unpaid) {
+            if (paidAmount.compareTo(schedule.getTotalDue()) >= 0) {
+                schedule.setStatus(ScheduleStatus.PAID);
+                scheduleRepository.save(schedule);
+                paidAmount = paidAmount.subtract(schedule.getTotalDue());
+            } else {
+                break;
             }
         }
 
-        // ── Chain 5: Check if all installments are PAID ───────────────────────
         long remainingUnpaid = scheduleRepository
                 .findByLoanAccountIdOrderByInstallmentNo(loanAccountId)
                 .stream()
@@ -138,14 +136,40 @@ public class RepaymentService {
                         || s.getStatus() == ScheduleStatus.OVERDUE)
                 .count();
 
+        // Loan fully repaid → close disbursement FIRST, then close loan
         if (remainingUnpaid == 0) {
             try {
-                loanAccountClient.updateLoanStatus(loanAccountId,
-                        new LoanStatusUpdateRequest("CLOSED"));
-                log.info("Loan account {} auto-closed — all installments paid",
+
+                // STEP 1: Close disbursement (THIS was your missing root cause)
+                try {
+                    loanAccountClient.closeDisbursement(loanAccountId);
+                    log.info("Disbursement closed for loan {}", loanAccountId);
+                } catch (Exception e) {
+                    throw new RuntimeException("Disbursement closure FAILED", e); // ✅ DO NOT SWALLOW
+                }
+
+                // STEP 2: Close loan account
+                loanAccountClient.updateLoanStatus(
+                        loanAccountId,
+                        new LoanStatusUpdateRequest("CLOSED")
+                );
+
+                // STEP 3: Notify
+                notificationClient.sendNotification(
+                        new NotificationRequest(
+                                null,
+                                null,
+                                "Your loan has been fully repaid and is now closed.",
+                                "EMI",
+                                "APPROVED"
+                        )
+                );
+
+                log.info("Loan {} fully repaid → disbursement closed → loan closed",
                         loanAccountId);
+
             } catch (Exception e) {
-                log.error("Failed to auto-close loan account {} — {}",
+                log.error("Failed to complete repayment closure for loan {} — {}",
                         loanAccountId, e.getMessage());
             }
         }
@@ -162,15 +186,12 @@ public class RepaymentService {
                 .status(repayment.getStatus())
                 .build();
     }
+
     private void validateLoanAccount(Long loanAccountId) {
         LoanAccountResponse loanAccount;
         try {
             loanAccount = loanAccountClient.getLoanAccount(loanAccountId);
-        } catch (feign.FeignException.NotFound e) {
-            throw new ResourceNotFoundException(
-                    "Loan account not found: " + loanAccountId);
         } catch (Exception e) {
-            log.error("Failed to verify loan account {} — {}", loanAccountId, e.getMessage());
             throw new ResourceNotFoundException(
                     "Loan account not found: " + loanAccountId);
         }
@@ -184,5 +205,4 @@ public class RepaymentService {
                     "Cannot record repayment for NPA loan account: " + loanAccountId);
         }
     }
-
 }

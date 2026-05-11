@@ -1,7 +1,8 @@
-package com.loan.identity_service.dto;
+package com.Loan360.Notification.dto;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
+
 import java.time.LocalDateTime;
 
 @Data

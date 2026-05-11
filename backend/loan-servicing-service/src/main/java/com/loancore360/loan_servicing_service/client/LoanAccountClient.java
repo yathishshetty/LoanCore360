@@ -21,4 +21,7 @@ public interface LoanAccountClient {
     @PostMapping("/loanaccount/{id}/status")
     LoanAccountResponse updateLoanStatus(@PathVariable Long id,
                                          @RequestBody LoanStatusUpdateRequest request);
+    @PostMapping("/disbursement/internal/{loanAccountId}/close")
+    void closeDisbursement(@PathVariable Long loanAccountId);
+
 }

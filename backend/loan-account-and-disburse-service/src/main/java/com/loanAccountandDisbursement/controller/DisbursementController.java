@@ -2,10 +2,7 @@ package com.loanAccountandDisbursement.controller;
 
 import com.loanAccountandDisbursement.dto.DisbursementDTO;
 import com.loanAccountandDisbursement.service.DisbursementService;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/disbursement")
@@ -20,5 +17,9 @@ public class DisbursementController {
     @PostMapping("/disburse")
     public DisbursementDTO disburseLoan(@RequestBody DisbursementDTO dto){
         return service.disburseLoan(dto);
+    }
+    @PostMapping("/internal/{loanAccountId}/close")
+    public void closeDisbursement(@PathVariable Long loanAccountId) {
+        service.closeDisbursementByLoanAccount(loanAccountId);
     }
 }

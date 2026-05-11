@@ -22,7 +22,11 @@ public class AuditAspect {
         this.auditLogClient = auditLogClient;
     }
 
-    @AfterReturning(pointcut = "execution(* com.loancore360.m22.controller.*.*(..))")
+    @AfterReturning(
+            pointcut = "execution(* com.loancore360.m22.controller.*.*(..)) " +
+                    "&& !execution(* com.loancore360.m22.controller.LoanApplicationController.getApplicationInternal(..)) " +
+                    "&& !execution(* com.loancore360.m22.controller.LoanApplicationController.updateApplicationStatusInternal(..))"
+    )
     public void audit(JoinPoint joinPoint) {
         try {
             ServletRequestAttributes attrs =

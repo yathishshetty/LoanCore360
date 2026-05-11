@@ -1,12 +1,19 @@
 package com.loan.appraisal_service.Service;
 
+import com.loan.appraisal_service.client.NotificationClient;
 import com.loan.appraisal_service.dto.ApprovalResponse;
+import com.loan.appraisal_service.dto.InternalStatusUpdateRequest;
+import com.loan.appraisal_service.dto.NotificationRequest;
 import com.loan.appraisal_service.entity.ApprovalStage;
 import com.loan.appraisal_service.enums.Decision;
 import com.loan.appraisal_service.exception.InvalidDecisionException;
 import com.loan.appraisal_service.repository.ApprovalStageRepository;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.cloud.client.ServiceInstance;
+import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.RestClient;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -14,36 +21,126 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
+@Slf4j
 public class ApprovalStageService {
 
     private final ApprovalStageRepository approvalStageRepository;
+    private final RestClient restClient;
+    private final LoadBalancerClient loadBalancerClient;
+    private final NotificationClient notificationClient;
 
-    public ApprovalStageService(ApprovalStageRepository approvalStageRepository) {
+    public ApprovalStageService(ApprovalStageRepository approvalStageRepository,
+                                RestClient restClient,
+                                LoadBalancerClient loadBalancerClient,
+                                NotificationClient notificationClient) {
         this.approvalStageRepository = approvalStageRepository;
+        this.restClient = restClient;
+        this.loadBalancerClient = loadBalancerClient;
+        this.notificationClient = notificationClient;
+    }
+
+    private String resolveBaseUrl(String serviceId) {
+        ServiceInstance instance = loadBalancerClient.choose(serviceId);
+        if (instance == null) throw new IllegalStateException("No instance for: " + serviceId);
+        return instance.getUri().toString();
     }
 
     @Transactional
     public ApprovalResponse recordDecision(ApprovalStage stage) {
         Optional<ApprovalStage> existing = approvalStageRepository
-                .findByApplicationIdAndStageName(stage.getApplicationId(), stage.getStageName());
+                .findByApplicationIdAndStageName(
+                        stage.getApplicationId(), stage.getStageName());
+
+        ApprovalStage saved;
 
         if (existing.isPresent()) {
             ApprovalStage current = existing.get();
-            if (current.getDecision() == Decision.Approved || current.getDecision() == Decision.Rejected) {
+            if (current.getDecision() == Decision.Approved
+                    || current.getDecision() == Decision.Rejected) {
                 throw new InvalidDecisionException(
                         "Decision already finalized as " + current.getDecision() +
-                        " for stage: " + stage.getStageName() +
-                        ". Cannot be changed.");
+                                " for stage: " + stage.getStageName() +
+                                ". Cannot be changed.");
             }
             current.setDecision(stage.getDecision());
             current.setNotes(stage.getNotes());
             current.setApproverId(stage.getApproverId());
             current.setDecisionDate(LocalDateTime.now());
-            return toResponse(approvalStageRepository.save(current));
+            saved = approvalStageRepository.save(current);
+        } else {
+            stage.setDecisionDate(LocalDateTime.now());
+            saved = approvalStageRepository.save(stage);
         }
 
-        stage.setDecisionDate(LocalDateTime.now());
-        return toResponse(approvalStageRepository.save(stage));
+        if (saved.getDecision() == Decision.Approved) {
+            try {
+                String baseUrl = resolveBaseUrl("loancore360-m22");
+                restClient.patch()
+                        .uri(baseUrl + "/api/v1/applications/internal/"
+                                + saved.getApplicationId() + "/status")
+                        .header("X-User-Id", "0")
+                        .header("X-Role", "ADMIN")
+                        .header("X-Username", "appraisal-service")
+                        .body(new InternalStatusUpdateRequest("APPROVED",
+                                "Auto-approved based on appraisal decision"))
+                        .retrieve()
+                        .toBodilessEntity();
+                log.info("Application {} moved to APPROVED", saved.getApplicationId());
+            } catch (Exception e) {
+                log.warn("Failed to auto-update application {} to APPROVED: {}",
+                        saved.getApplicationId(), e.getMessage());
+            }
+            try {
+                notificationClient.sendNotification(new NotificationRequest(
+                        saved.getApproverId(),
+                        saved.getApplicationId(),
+                        "You have approved application #"
+                                + saved.getApplicationId() + ".",
+                        "APPROVAL",
+                        "APPROVED"
+                ));
+            } catch (Exception e) {
+                log.warn("Notification failed for approval decision: {}", e.getMessage());
+            }
+
+        } else if (saved.getDecision() == Decision.Rejected) {
+            try {
+                String baseUrl = resolveBaseUrl("loancore360-m22");
+                restClient.patch()
+                        .uri(baseUrl + "/api/v1/applications/internal/"
+                                + saved.getApplicationId() + "/status")
+                        .header("X-User-Id", "0")
+                        .header("X-Role", "ADMIN")
+                        .header("X-Username", "appraisal-service")
+                        .body(new InternalStatusUpdateRequest("REJECTED",
+                                "Auto-rejected based on appraisal decision"))
+                        .retrieve()
+                        .toBodilessEntity();
+                log.info("Application {} moved to REJECTED", saved.getApplicationId());
+            } catch (Exception e) {
+                log.warn("Failed to auto-update application {} to REJECTED: {}",
+                        saved.getApplicationId(), e.getMessage());
+            }
+            try {
+                notificationClient.sendNotification(new NotificationRequest(
+                        saved.getApproverId(),
+                        saved.getApplicationId(),
+                        "You have rejected application #"
+                                + saved.getApplicationId() + ".",
+                        "APPROVAL",
+                        "REJECTED"
+                ));
+            } catch (Exception e) {
+                log.warn("Notification failed for rejection decision: {}", e.getMessage());
+            }
+        }
+
+        return toResponse(saved);
+    }
+
+    public boolean hasApprovedDecision(Long applicationId) {
+        return approvalStageRepository
+                .existsByApplicationIdAndDecision(applicationId, Decision.Approved);
     }
 
     public List<ApprovalResponse> getStagesByApplicationId(Long applicationId) {

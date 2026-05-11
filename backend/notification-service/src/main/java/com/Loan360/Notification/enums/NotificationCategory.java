@@ -4,5 +4,6 @@ public enum NotificationCategory {
     APPROVAL,
     DISBURSEMENT,
     EMI,
-    DELINQUENCY
+    DELINQUENCY,
+    APPLICATION_STATUS
 }
