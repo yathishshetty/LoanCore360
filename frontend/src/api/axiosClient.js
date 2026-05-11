@@ -1,37 +1,22 @@
 import axios from 'axios';
 import { toast } from 'react-toastify';
-import { mockHandler } from './mockHandler';
-
-const USE_MOCK = process.env.REACT_APP_USE_MOCK !== 'false';
 
 const axiosClient = axios.create({
-  baseURL: process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080/api/v1',
+  baseURL: process.env.REACT_APP_API_BASE_URL || 'http://localhost:8888',
   headers: { 'Content-Type': 'application/json' },
-  timeout: 15000,
+  timeout: 20000,
 });
-
-// Mock adapter - intercepts requests and returns mock data instead of hitting network
-if (USE_MOCK) {
-  axiosClient.defaults.adapter = async (config) => {
-    try {
-      const response = await mockHandler(config);
-      return {
-        ...response,
-        config,
-        headers: {},
-        request: {},
-      };
-    } catch (error) {
-      throw error;
-    }
-  };
-  console.log('🟢 LoanCore360 running in MOCK mode (data persists in localStorage)');
-  console.log('   Reset mock DB anytime: window.resetMockDB()');
-}
 
 // Request interceptor - attach JWT token
 axiosClient.interceptors.request.use(
   (config) => {
+    const url = config.url || '';
+    
+    // ✅ Never send token for auth endpoints
+    if (url.includes('/auth/login') || url.includes('/auth/register')) {
+      return config;
+    }
+
     const token = localStorage.getItem('token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -41,28 +26,69 @@ axiosClient.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Response interceptor - handle errors globally
+// Response interceptor - unwrap ApiResponse and handle errors globally
 axiosClient.interceptors.response.use(
-  (response) => response.data,
+  (response) => {
+    const body = response.data;
+    // Unwrap Spring ApiResponse {success, message, data, timestamp} → data
+    if (
+      body &&
+      typeof body === 'object' &&
+      'success' in body &&
+      'data' in body
+    ) {
+      return body.data;
+    }
+    return body;
+  },
   (error) => {
+    const status = error.response?.status;
+    const apiBody = error.response?.data;
     const message =
-      error.response?.data?.message || error.message || 'Something went wrong';
+      apiBody?.message ||
+      apiBody?.error ||
+      error.message ||
+      'Something went wrong';
 
-    if (error.response?.status === 401) {
-      // Don't redirect on login/register page errors
+    if (status === 401) {
       const url = error.config?.url || '';
-      if (!url.includes('/auth/login') && !url.includes('/auth/register')) {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        toast.error('Session expired. Please login again.');
-        window.location.href = '/login';
+      const isAuthEndpoint = url.includes('/auth/login') || url.includes('/auth/register');
+
+      if (!isAuthEndpoint) {
+        const token = localStorage.getItem('token');
+
+        // Check if token is actually expired
+        try {
+          const payload = JSON.parse(atob(token.split('.')[1]));
+          const isExpired = payload.exp * 1000 < Date.now();
+
+          if (isExpired || !token) {
+            // Genuine session expiry — wipe and redirect
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            localStorage.removeItem('customerId');
+            toast.error('Session expired. Please login again.');
+            window.location.href = '/login';
+          }
+          // ✅ If token is valid, just silently reject — backend microservice issue
+          // DON'T wipe session, DON'T redirect
+        } catch {
+          // malformed token — wipe
+          localStorage.removeItem('token');
+          localStorage.removeItem('user');
+          localStorage.removeItem('customerId');
+          window.location.href = '/login';
+        }
       } else {
-        toast.error(message);
+        toast.error(message); // login page 401 — wrong credentials
       }
-    } else if (error.response?.status === 403) {
+    } else if (status === 403) {
       toast.error('Access denied');
-    } else if (error.response?.status >= 500) {
+    } else if (status >= 500) {
       toast.error('Server error. Please try again later.');
+    } else if (status === 404) {
+      // 404s are often expected (e.g. customer not found yet); page-level code can handle.
+      // Don't auto-toast.
     } else {
       toast.error(message);
     }

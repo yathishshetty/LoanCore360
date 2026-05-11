@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { applicationApi } from '../../api/applicationApi';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
 import EmptyState from '../../components/common/EmptyState';
-import { formatCurrency, formatDate } from '../../utils/helpers';
+import { formatCurrency, formatDate, formatStatusLabel } from '../../utils/helpers';
+import { APPLICATION_STATUS, APPLICATION_STATUS_OPTIONS } from '../../utils/constants';
 import { toast } from 'react-toastify';
 
 const Applications = () => {
@@ -13,28 +14,40 @@ const Applications = () => {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('');
 
-  const fetch = async () => {
+  const fetchAll = useCallback(async () => {
+    setLoading(true);
     try {
-      const data = await applicationApi.getAll(
-        statusFilter ? { status: statusFilter } : {}
-      );
+      const data = statusFilter
+        ? await applicationApi.getByStatus(statusFilter)
+        : await applicationApi.getAll();
       setApps(data || []);
     } catch {
-      // handled
+      setApps([]);
     } finally {
       setLoading(false);
     }
-  };
+  }, [statusFilter]);
 
   useEffect(() => {
-    fetch();
-  }, [statusFilter]);
+    fetchAll();
+  }, [fetchAll]);
 
   const handleSubmit = async (id) => {
     try {
       await applicationApi.submit(id);
       toast.success('Application submitted for approval');
-      fetch();
+      fetchAll();
+    } catch {
+      // handled
+    }
+  };
+
+  const handleDelete = async (id) => {
+    if (!window.confirm('Delete this draft application?')) return;
+    try {
+      await applicationApi.delete(id);
+      toast.success('Application deleted');
+      fetchAll();
     } catch {
       // handled
     }
@@ -58,7 +71,7 @@ const Applications = () => {
       </div>
 
       <div className="card">
-        <div className="form-group" style={{ maxWidth: 250 }}>
+        <div className="form-group" style={{ maxWidth: 280 }}>
           <label className="form-label">Filter by Status</label>
           <select
             className="form-control"
@@ -66,11 +79,9 @@ const Applications = () => {
             onChange={(e) => setStatusFilter(e.target.value)}
           >
             <option value="">All</option>
-            <option value="Draft">Draft</option>
-            <option value="Submitted">Submitted</option>
-            <option value="UnderReview">Under Review</option>
-            <option value="Approved">Approved</option>
-            <option value="Rejected">Rejected</option>
+            {APPLICATION_STATUS_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>{o.label}</option>
+            ))}
           </select>
         </div>
 
@@ -95,20 +106,28 @@ const Applications = () => {
                 {apps.map((a) => (
                   <tr key={a.applicationId}>
                     <td>#{a.applicationId}</td>
-                    <td><strong>{a.customerName || '-'}</strong></td>
-                    <td>{a.productName || '-'}</td>
+                    <td><strong>{a.customerName || `#${a.customerId}`}</strong></td>
+                    <td>{a.productName || `#${a.productId}`}</td>
                     <td>{formatCurrency(a.requestedAmount)}</td>
                     <td>{a.tenureMonths} mo</td>
                     <td>{formatDate(a.applicationDate)}</td>
-                    <td><Badge status={a.status} /></td>
+                    <td><Badge status={a.status} label={formatStatusLabel(a.status)} /></td>
                     <td>
-                      {a.status === 'Draft' && (
-                        <button
-                          className="btn btn-success btn-sm"
-                          onClick={() => handleSubmit(a.applicationId)}
-                        >
-                          Submit
-                        </button>
+                      {a.status === APPLICATION_STATUS.DRAFT && (
+                        <>
+                          <button
+                            className="btn btn-success btn-sm"
+                            onClick={() => handleSubmit(a.applicationId)}
+                          >
+                            Submit
+                          </button>{' '}
+                          <button
+                            className="btn btn-danger btn-sm"
+                            onClick={() => handleDelete(a.applicationId)}
+                          >
+                            Delete
+                          </button>
+                        </>
                       )}
                     </td>
                   </tr>

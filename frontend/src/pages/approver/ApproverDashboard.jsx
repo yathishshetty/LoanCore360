@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { approvalApi } from '../../api/approvalApi';
+import { applicationApi } from '../../api/applicationApi';
 import StatCard from '../../components/common/StatCard';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
-import { formatCurrency, formatDate } from '../../utils/helpers';
+import { formatCurrency, formatDate, formatStatusLabel } from '../../utils/helpers';
+import { APPLICATION_STATUS } from '../../utils/constants';
 
 const ApproverDashboard = () => {
   const navigate = useNavigate();
@@ -14,10 +15,13 @@ const ApproverDashboard = () => {
   useEffect(() => {
     const fetch = async () => {
       try {
-        const data = await approvalApi.getPendingApplications();
-        setPending(data || []);
+        const [submitted, underReview] = await Promise.all([
+          applicationApi.getByStatus(APPLICATION_STATUS.SUBMITTED).catch(() => []),
+          applicationApi.getByStatus(APPLICATION_STATUS.UNDER_REVIEW).catch(() => []),
+        ]);
+        setPending([...(submitted || []), ...(underReview || [])]);
       } catch {
-        // handled
+        setPending([]);
       } finally {
         setLoading(false);
       }
@@ -27,7 +31,8 @@ const ApproverDashboard = () => {
 
   if (loading) return <Loader />;
 
-  const totalAmount = pending.reduce((sum, p) => sum + (p.requestedAmount || 0), 0);
+  const totalAmount = pending.reduce((s, p) => s + Number(p.requestedAmount || 0), 0);
+  const highValue = pending.filter((p) => Number(p.requestedAmount) > 1000000).length;
 
   return (
     <div>
@@ -39,32 +44,15 @@ const ApproverDashboard = () => {
       </div>
 
       <div className="stats-grid">
-        <StatCard
-          label="Pending Approvals"
-          value={pending.length}
-          icon="⏳"
-          type="warning"
-        />
-        <StatCard
-          label="Total Amount Pending"
-          value={formatCurrency(totalAmount)}
-          icon="💰"
-        />
-        <StatCard
-          label="High Value (>10L)"
-          value={pending.filter((p) => p.requestedAmount > 1000000).length}
-          icon="💎"
-          type="danger"
-        />
+        <StatCard label="Pending Approvals" value={pending.length} icon="⏳" type="warning" />
+        <StatCard label="Total Pending Value" value={formatCurrency(totalAmount)} icon="💰" />
+        <StatCard label="High Value (>10L)" value={highValue} icon="💎" type="danger" />
       </div>
 
       <div className="card">
         <div className="flex-between mb-4">
           <h3 className="card-title">Pending Applications</h3>
-          <button
-            className="btn btn-outline btn-sm"
-            onClick={() => navigate('/approver/pending')}
-          >
+          <button className="btn btn-outline btn-sm" onClick={() => navigate('/approver/pending')}>
             View All
           </button>
         </div>
@@ -88,11 +76,11 @@ const ApproverDashboard = () => {
                 {pending.slice(0, 8).map((a) => (
                   <tr key={a.applicationId}>
                     <td>#{a.applicationId}</td>
-                    <td><strong>{a.customerName || '-'}</strong></td>
+                    <td><strong>{a.customerName || `#${a.customerId}`}</strong></td>
                     <td>{formatCurrency(a.requestedAmount)}</td>
                     <td>{a.tenureMonths} mo</td>
                     <td>{formatDate(a.applicationDate)}</td>
-                    <td><Badge status={a.status} /></td>
+                    <td><Badge status={a.status} label={formatStatusLabel(a.status)} /></td>
                     <td>
                       <button
                         className="btn btn-primary btn-sm"
