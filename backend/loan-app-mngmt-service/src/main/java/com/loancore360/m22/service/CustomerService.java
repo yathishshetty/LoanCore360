@@ -29,4 +29,7 @@ public interface CustomerService {
     EligibilityResponse checkCustomerEligibility(Long customerId);
     long countCustomers();
     Map<String, Object> getCustomerStatistics();
+    CustomerResponse getMyProfile(Long userId);
+    List<LoanApplicationResponse> getMyApplications(Long userId);
+    CustomerResponse linkUser(Long customerId, Long userId);
 }

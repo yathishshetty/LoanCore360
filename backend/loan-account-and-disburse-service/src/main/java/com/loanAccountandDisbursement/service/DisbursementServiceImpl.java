@@ -1,10 +1,13 @@
 package com.loanAccountandDisbursement.service;
 
 import com.loanAccountandDisbursement.client.GlLedgerClient;
+import com.loanAccountandDisbursement.client.LoanApplicationClient;
 import com.loanAccountandDisbursement.client.LoanServicingClient;
+import com.loanAccountandDisbursement.client.NotificationClient;
 import com.loanAccountandDisbursement.dto.DisbursementDTO;
 import com.loanAccountandDisbursement.dto.EmiGenerationRequest;
 import com.loanAccountandDisbursement.dto.LedgerEntryRequest;
+import com.loanAccountandDisbursement.dto.NotificationRequest;
 import com.loanAccountandDisbursement.entity.Disbursement;
 import com.loanAccountandDisbursement.entity.LoanAccount;
 import com.loanAccountandDisbursement.enums.DisbursementMode;
@@ -15,6 +18,7 @@ import com.loanAccountandDisbursement.repository.DisbursementRepository;
 import com.loanAccountandDisbursement.repository.LoanAccountRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -29,46 +33,58 @@ public class DisbursementServiceImpl implements DisbursementService {
     private final LoanAccountRepository loanRepo;
     private final GlLedgerClient glLedgerClient;
     private final LoanServicingClient loanServicingClient;
+    private final NotificationClient notificationClient;
+    private final LoanApplicationClient loanApplicationClient;
 
-    public DisbursementServiceImpl(DisbursementRepository disbursementRepo,
-                                   LoanAccountRepository loanRepo,
-                                   GlLedgerClient glLedgerClient,
-                                   LoanServicingClient loanServicingClient) {
+    public DisbursementServiceImpl(
+            DisbursementRepository disbursementRepo,
+            LoanAccountRepository loanRepo,
+            GlLedgerClient glLedgerClient,
+            LoanServicingClient loanServicingClient,
+            NotificationClient notificationClient,
+            LoanApplicationClient loanApplicationClient
+    ) {
         this.disbursementRepo = disbursementRepo;
         this.loanRepo = loanRepo;
         this.glLedgerClient = glLedgerClient;
         this.loanServicingClient = loanServicingClient;
+        this.notificationClient = notificationClient;
+        this.loanApplicationClient = loanApplicationClient;
     }
 
     @Override
     public DisbursementDTO disburseLoan(DisbursementDTO dto) {
 
-        // ── Chain 2A: LoanAccount must exist ──────────────────────────────────
         LoanAccount loan = loanRepo.findById(dto.getLoanAccountId())
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Loan account not found: " + dto.getLoanAccountId()));
 
-        // ── Chain 2B: LoanAccount must be ACTIVE ──────────────────────────────
+        boolean hasActiveDisbursement = disbursementRepo
+                .findByLoanAccount(loan)
+                .stream()
+                .anyMatch(d -> d.getStatus() == DisbursementStatus.POSTED);
+
+        if (hasActiveDisbursement) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Previous disbursement still active. Close it first.");
+        }
+
         if (loan.getStatus() == LoanStatus.CLOSED) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Cannot disburse to a CLOSED loan account: "
-                            + dto.getLoanAccountId());
+                    "Cannot disburse to a CLOSED loan account: " + dto.getLoanAccountId());
         }
         if (loan.getStatus() == LoanStatus.NPA) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Cannot disburse to an NPA loan account: "
-                            + dto.getLoanAccountId());
+                    "Cannot disburse to an NPA loan account: " + dto.getLoanAccountId());
         }
 
-        // ── Chain 2C: Amount cannot exceed sanctioned amount ──────────────────
         if (dto.getAmount().compareTo(loan.getSanctionedAmount()) > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Disbursement amount " + dto.getAmount()
-                            + " exceeds sanctioned amount " + loan.getSanctionedAmount()
-                            + " for loan account: " + dto.getLoanAccountId());
+                            + " exceeds sanctioned amount "
+                            + loan.getSanctionedAmount());
         }
 
-        // ── Chain 2D: Total disbursed cannot exceed sanctioned amount ──────────
         BigDecimal totalAlreadyDisbursed = disbursementRepo
                 .findByLoanAccount(loan)
                 .stream()
@@ -85,12 +101,11 @@ public class DisbursementServiceImpl implements DisbursementService {
                             + ", Sanctioned: " + loan.getSanctionedAmount());
         }
 
-        // ── Create disbursement ───────────────────────────────────────────────
         Disbursement dis = new Disbursement();
         dis.setLoanAccount(loan);
         dis.setAmount(dto.getAmount());
         dis.setDisbursementDate(LocalDate.now());
-        dis.setMode(DisbursementMode.valueOf(dto.getMode()));
+        dis.setMode(DisbursementMode.valueOf(dto.getMode().toUpperCase()));
         dis.setStatus(DisbursementStatus.POSTED);
 
         Disbursement saved = disbursementRepo.save(dis);
@@ -98,7 +113,7 @@ public class DisbursementServiceImpl implements DisbursementService {
         log.info("Disbursement {} posted for loanAccountId={} amount={}",
                 saved.getDisbursementId(), loan.getLoanAccountId(), dto.getAmount());
 
-        // ── Post DEBIT entry to GL ledger ─────────────────────────────────────
+        // Post DEBIT entry to GL
         try {
             glLedgerClient.postEntry(LedgerEntryRequest.builder()
                     .loanAccountId(loan.getLoanAccountId())
@@ -108,16 +123,14 @@ public class DisbursementServiceImpl implements DisbursementService {
                     .source("DISBURSEMENT")
                     .referenceId(saved.getDisbursementId())
                     .build());
-
-            log.info("GL DEBIT entry posted for disbursementId={} amount={}",
-                    saved.getDisbursementId(), dto.getAmount());
-
+            log.info("GL DEBIT entry posted for disbursementId={}",
+                    saved.getDisbursementId());
         } catch (Exception e) {
             log.error("GL entry failed for disbursementId={} — {}",
                     saved.getDisbursementId(), e.getMessage());
         }
 
-        // ── Chain 3: Auto-generate repayment schedule ─────────────────────────
+        // Auto-generate EMI schedule
         try {
             loanServicingClient.generateSchedule(new EmiGenerationRequest(
                     loan.getLoanAccountId(),
@@ -128,12 +141,63 @@ public class DisbursementServiceImpl implements DisbursementService {
             ));
             log.info("EMI schedule generated for loanAccountId={}",
                     loan.getLoanAccountId());
-
         } catch (Exception e) {
             log.error("EMI schedule generation failed for loanAccountId={} — {}",
                     loan.getLoanAccountId(), e.getMessage());
         }
 
+        // ✅ Notify customer (FIXED: status is NOT null)
+        try {
+            Long applicationId = loan.getApplicationId();
+            ResponseEntity<Long> userIdResponse =
+                    loanApplicationClient.getCustomerUserId(applicationId);
+            Long customerUserId = userIdResponse != null
+                    ? userIdResponse.getBody() : null;
+
+            if (customerUserId != null) {
+                notificationClient.sendNotification(
+                        new NotificationRequest(
+                                customerUserId,
+                                applicationId,
+                                "Your loan of " + dto.getAmount()
+                                        + " has been disbursed successfully. "
+                                        + "Loan Account: " + loan.getLoanNumber(),
+                                "DISBURSEMENT",
+                                "APPROVED"
+                        )
+                );
+                log.info("Disbursement notification sent to userId={}",
+                        customerUserId);
+            }
+        } catch (Exception e) {
+            log.warn("Disbursement notification failed for loanAccountId={}: {}",
+                    loan.getLoanAccountId(), e.getMessage());
+        }
+
         return dto;
+    }
+    public void closeDisbursement(Long disbursementId) {
+
+        Disbursement dis = disbursementRepo.findById(disbursementId)
+                .orElseThrow(() -> new ResourceNotFoundException("Not found"));
+
+        dis.setStatus(DisbursementStatus.CLOSED);  // ✅ THIS LINE
+
+        disbursementRepo.save(dis);
+    }
+    public void closeDisbursementByLoanAccount(Long loanAccountId) {
+
+        LoanAccount loan = loanRepo.findById(loanAccountId)
+                .orElseThrow(() -> new ResourceNotFoundException("Loan not found"));
+
+        Disbursement dis = disbursementRepo.findByLoanAccount(loan)
+                .stream()
+                .filter(d -> d.getStatus() == DisbursementStatus.POSTED)
+                .findFirst()
+                .orElseThrow();
+
+        dis.setStatus(DisbursementStatus.CLOSED);
+
+        disbursementRepo.save(dis);
     }
 }

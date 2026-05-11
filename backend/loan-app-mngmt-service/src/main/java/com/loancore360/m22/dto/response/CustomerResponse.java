@@ -4,6 +4,7 @@ import java.time.LocalDate;
 
 public record CustomerResponse(
         Long customerId,
+        Long userId,
         String name,
         LocalDate dob,
         String contactInfo,

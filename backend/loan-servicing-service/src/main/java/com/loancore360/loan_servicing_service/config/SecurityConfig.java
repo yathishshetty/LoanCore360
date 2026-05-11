@@ -29,13 +29,16 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(
                         SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-
-                        // ── Actuator ──────────────────────────────────────
                         .requestMatchers("/actuator/**").permitAll()
                         .requestMatchers("/api/v1/schedules/internal/**").authenticated()
                         .requestMatchers("/api/v1/servicing/internal/**").authenticated()
+
+                        // ── Mark overdue — OPERATIONS + ADMIN ─────────────
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/v1/schedules/mark-overdue")
+                        .hasAnyRole("OPERATIONS", "ADMIN")
+
                         // ── Repayments ────────────────────────────────────
-                        // OPERATIONS records and manages repayments
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/repayments/**").hasRole("OPERATIONS")
                         .requestMatchers(HttpMethod.PATCH,
@@ -44,7 +47,6 @@ public class SecurityConfig {
                                 "/api/v1/repayments/**").hasRole("OPERATIONS")
 
                         // ── Repayment Schedule ────────────────────────────
-                        // OPERATIONS generates and manages EMI schedules
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/schedules/**").hasRole("OPERATIONS")
                         .requestMatchers(HttpMethod.PATCH,
@@ -53,7 +55,6 @@ public class SecurityConfig {
                                 "/api/v1/schedules/**").hasRole("OPERATIONS")
 
                         // ── Interest Accrual ──────────────────────────────
-                        // OPERATIONS records and manages interest accruals
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/accruals/**").hasRole("OPERATIONS")
                         .requestMatchers(HttpMethod.GET,
@@ -61,7 +62,6 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE,
                                 "/api/v1/accruals/**").hasRole("OPERATIONS")
 
-                        // ── Everything else authenticated ──────────────────
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(gatewayHeaderFilter,

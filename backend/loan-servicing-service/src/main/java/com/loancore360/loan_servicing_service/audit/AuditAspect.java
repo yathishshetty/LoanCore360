@@ -23,7 +23,8 @@ public class AuditAspect {
     }
 
     @AfterReturning(
-            pointcut = "execution(* com.loancore360.loan_servicing_service.controller.*.*(..))"
+            pointcut = "execution(* com.loancore360.loan_servicing_service.controller.*.*(..)) " +
+                    "&& !execution(* com.loancore360.loan_servicing_service.controller.InternalAnalyticsController.*(..))"
     )
     public void audit(JoinPoint joinPoint) {
         try {

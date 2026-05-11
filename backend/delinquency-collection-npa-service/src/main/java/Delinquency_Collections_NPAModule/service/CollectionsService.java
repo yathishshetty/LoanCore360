@@ -126,4 +126,23 @@ public class CollectionsService {
         }
         return history;
     }
+    public DelinquencyResponseDTO resolveDelinquency(Long loanAccountId) {
+        DelinquencyRecord entity = delinquencyRepository
+                .findByLoanAccountId(loanAccountId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "No delinquency record found for loan account: "
+                                + loanAccountId));
+        entity.setDaysPastDue(0);
+        entity.setBucket("0-30");
+        entity.setStatus(Status.RESOLVED);
+        DelinquencyRecord saved = delinquencyRepository.save(entity);
+        log.info("Delinquency resolved for loanAccountId={}", loanAccountId);
+        return DelinquencyResponseDTO.builder()
+                .loanId(saved.getLoanAccountId())
+                .dpd(0)
+                .currentBucket("0-30")
+                .accountStatus(Status.RESOLVED)
+                .message("Delinquency resolved — loan account closed")
+                .build();
+    }
 }
