@@ -22,12 +22,20 @@ export const AuthProvider = ({ children }) => {
 
   const login = async (credentials) => {
     try {
+      // Backend (identity-service AuthResponse) returns a FLAT shape:
+      //   { token, username, role }
+      // We reshape it into the { token, user: {...} } form the UI expects.
       const data = await authApi.login(credentials);
+      const userObj = {
+        username: data.username,
+        name: data.username,       // backend doesn't return a separate display name yet
+        role: data.role,
+      };
       localStorage.setItem('token', data.token);
-      localStorage.setItem('user', JSON.stringify(data.user));
-      setUser(data.user);
-      toast.success(`Welcome back, ${data.user.name}!`);
-      return data.user;
+      localStorage.setItem('user', JSON.stringify(userObj));
+      setUser(userObj);
+      toast.success(`Welcome back, ${userObj.username}!`);
+      return userObj;
     } catch (err) {
       throw err;
     }

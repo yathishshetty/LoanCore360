@@ -7,7 +7,7 @@ import './Auth.css';
 const Login = () => {
   const navigate = useNavigate();
   const { login } = useAuth();
-  const [formData, setFormData] = useState({ email: '', password: '' });
+  const [formData, setFormData] = useState({ username: '', password: '' });
   const [loading, setLoading] = useState(false);
 
   const handleChange = (e) => {
@@ -55,15 +55,16 @@ const Login = () => {
           </p>
           <form onSubmit={handleSubmit}>
             <div className="form-group">
-              <label className="form-label">Email Address</label>
+              <label className="form-label">Username</label>
               <input
-                type="email"
-                name="email"
+                type="text"
+                name="username"
                 className="form-control"
-                value={formData.email}
+                value={formData.username}
                 onChange={handleChange}
                 required
-                placeholder="user@bank.com"
+                placeholder="your-username"
+                autoComplete="username"
               />
             </div>
             <div className="form-group">
@@ -76,6 +77,7 @@ const Login = () => {
                 onChange={handleChange}
                 required
                 placeholder="••••••••"
+                autoComplete="current-password"
               />
             </div>
             <button

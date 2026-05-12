@@ -1,17 +1,23 @@
 import axiosClient from './axiosClient';
 
+// Backend: product-service (gateway: /api/v1/loan-products/**)
+// Controllers: LoanProductController, InterestRuleController, ChargeRuleController
 export const productApi = {
-  getAll: (params) => axiosClient.get('/products', { params }),
-  getById: (id) => axiosClient.get(`/products/${id}`),
-  create: (data) => axiosClient.post('/products', data),
-  update: (id, data) => axiosClient.put(`/products/${id}`, data),
-  delete: (id) => axiosClient.delete(`/products/${id}`),
-  // Interest rules
-  getInterestRules: (productId) => axiosClient.get(`/products/${productId}/interest-rules`),
+  getAll: (params) => axiosClient.get('/api/v1/loan-products', { params }),
+  getById: (id) => axiosClient.get(`/api/v1/loan-products/${id}`),
+  create: (data) => axiosClient.post('/api/v1/loan-products', data),
+  update: (id, data) => axiosClient.put(`/api/v1/loan-products/${id}`, data),
+  delete: (id) => axiosClient.delete(`/api/v1/loan-products/${id}`),
+
+  // Interest rules — nested under loan-products
+  getInterestRules: (productId) =>
+    axiosClient.get(`/api/v1/loan-products/${productId}/interest-rules`),
   addInterestRule: (productId, data) =>
-    axiosClient.post(`/products/${productId}/interest-rules`, data),
-  // Charge rules
-  getChargeRules: (productId) => axiosClient.get(`/products/${productId}/charge-rules`),
+    axiosClient.post(`/api/v1/loan-products/${productId}/interest-rules`, data),
+
+  // Charge rules — nested under loan-products
+  getChargeRules: (productId) =>
+    axiosClient.get(`/api/v1/loan-products/${productId}/charge-rules`),
   addChargeRule: (productId, data) =>
-    axiosClient.post(`/products/${productId}/charge-rules`, data),
+    axiosClient.post(`/api/v1/loan-products/${productId}/charge-rules`, data),
 };

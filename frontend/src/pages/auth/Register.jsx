@@ -8,7 +8,7 @@ import './Auth.css';
 const Register = () => {
   const navigate = useNavigate();
   const [formData, setFormData] = useState({
-    name: '',
+    username: '',
     email: '',
     phone: '',
     password: '',
@@ -56,14 +56,16 @@ const Register = () => {
           <p className="text-muted mb-4">Sign up to get started</p>
           <form onSubmit={handleSubmit}>
             <div className="form-group">
-              <label className="form-label">Full Name</label>
+              <label className="form-label">Username</label>
               <input
                 type="text"
-                name="name"
+                name="username"
                 className="form-control"
-                value={formData.name}
+                value={formData.username}
                 onChange={handleChange}
                 required
+                placeholder="pick-a-username"
+                autoComplete="username"
               />
             </div>
             <div className="form-row">
@@ -120,6 +122,7 @@ const Register = () => {
                   onChange={handleChange}
                   required
                   minLength={6}
+                  autoComplete="new-password"
                 />
               </div>
               <div className="form-group">
@@ -131,6 +134,7 @@ const Register = () => {
                   value={formData.confirmPassword}
                   onChange={handleChange}
                   required
+                  autoComplete="new-password"
                 />
               </div>
             </div>
