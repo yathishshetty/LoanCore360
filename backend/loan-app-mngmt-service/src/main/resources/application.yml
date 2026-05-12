@@ -9,9 +9,9 @@ spring:
     active: local                    # ✅ must be directly under spring
 
   datasource:
-    url: jdbc:mysql://localhost:3306/${DB_NAME}?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
-    username: ${DB_USERNAME}
-    password: ${DB_PASSWORD}
+    url: jdbc:mysql://localhost:3306/loan_app_mngmt_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true
+    username: root
+    password: 1229
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   jpa:
@@ -160,4 +160,4 @@ springdoc:
     tags-sorter: alpha
 
 jwt:
-  secret: ${JWT_SECRET}
+  secret: this-is-the-secret-key-with-very-strong-encryption

@@ -15,9 +15,9 @@ spring:
       max-request-size: 20MB
 
   datasource:
-    url: jdbc:mysql://localhost:3306/${DB_NAME}?useSSL=false&allowPublicKeyRetrieval=true
-    username: ${DB_USERNAME}
-    password: ${DB_PASSWORD}
+    url: jdbc:mysql://localhost:3306/analytics_appl_db?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+    username: root
+    password: 1229
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   jpa:
@@ -63,4 +63,4 @@ management:
     health:show-details: always
 
 jwt:
-  secret: ${JWT_SECRET}
+  secret: this-is-the-secret-key-with-very-strong-encryption
