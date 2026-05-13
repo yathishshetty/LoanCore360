@@ -136,5 +136,5 @@ export const SERVICE = {
   COLLECTIONS: '/delinquency-collections-npamodule',
   GL_LEDGER: '/gl-ledger-service',
   ANALYTICS: '/loancore360-analytics',
-  NOTIFICATION: '/notification',
+  NOTIFICATION: '/notification-service',
 };

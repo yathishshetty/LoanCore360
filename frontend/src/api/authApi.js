@@ -1,6 +1,8 @@
 import axiosClient from './axiosClient';
+import { SERVICE } from '../utils/constants';
 
-// Backend: identity-service (routes through gateway: /auth/**)
+// Backend: identity-service. Gateway uses discovery locator → URLs are
+// prefixed with the lowercased service id (SERVICE.IDENTITY = /identity-service).
 // Supported on backend: /auth/login, /auth/register
 // NOT implemented on backend: /auth/logout, /auth/me, /auth/change-password
 //   → these are stubbed client-side; remove the JWT from localStorage on logout.
@@ -12,10 +14,10 @@ import axiosClient from './axiosClient';
 //   identity_db.users INSERT we ran. There is intentionally no adminRegister() here
 //   because the corresponding backend endpoint does not exist.
 export const authApi = {
-  login: (credentials) => axiosClient.post('/auth/login', credentials),
+  login: (credentials) => axiosClient.post(`${SERVICE.IDENTITY}/auth/login`, credentials),
 
   // Public self-registration. UI sends role=CUSTOMER; backend trusts it.
-  register: (data) => axiosClient.post('/auth/register', data),
+  register: (data) => axiosClient.post(`${SERVICE.IDENTITY}/auth/register`, data),
 
   // TODO[backend]: identity-service has no /auth/logout endpoint.
   // Client-side stub: just clear the token. Returns a resolved promise so callers don't break.
