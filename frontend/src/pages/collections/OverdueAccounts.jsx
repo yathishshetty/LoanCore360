@@ -4,7 +4,7 @@ import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
 import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
-import { formatCurrency, formatDate } from '../../utils/helpers';
+import { formatCurrency } from '../../utils/helpers';
 import { toast } from 'react-toastify';
 
 const OverdueAccounts = () => {

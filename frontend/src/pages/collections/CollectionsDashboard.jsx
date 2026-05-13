@@ -4,7 +4,7 @@ import { collectionsApi } from '../../api/collectionsApi';
 import StatCard from '../../components/common/StatCard';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
-import { formatCurrency, formatDate } from '../../utils/helpers';
+import { formatCurrency } from '../../utils/helpers';
 
 const CollectionsDashboard = () => {
   const navigate = useNavigate();

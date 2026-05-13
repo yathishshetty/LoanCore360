@@ -9,18 +9,16 @@ import { formatCurrency, formatDate } from '../../utils/helpers';
 
 const OperationsDashboard = () => {
   const navigate = useNavigate();
-  const [stats, setStats] = useState(null);
   const [loans, setLoans] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetch = async () => {
       try {
-        const [s, l] = await Promise.all([
+        const [, l] = await Promise.all([
           reportsApi.getDashboardStats().catch(() => null),
           loanAccountApi.getAll(),
         ]);
-        setStats(s);
         setLoans(l || []);
       } catch {
         // handled

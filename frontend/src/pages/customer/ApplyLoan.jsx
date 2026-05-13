@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
 import { productApi } from '../../api/productApi';
 import { applicationApi } from '../../api/applicationApi';
 import { calculateEMI, formatCurrency } from '../../utils/helpers';
@@ -8,7 +7,6 @@ import { toast } from 'react-toastify';
 
 const ApplyLoan = () => {
   const navigate = useNavigate();
-  const { user } = useAuth();
   const [products, setProducts] = useState([]);
   const [formData, setFormData] = useState({
     productId: '',

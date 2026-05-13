@@ -1,30 +1,35 @@
 import axiosClient from './axiosClient';
+import { SERVICE } from '../utils/constants';
 
-// Backend: loan-servicing-service
-// Gateway routes: /api/v1/schedules/**, /api/v1/repayments/**, /api/v1/accruals/**
-// Controllers: RepaymentScheduleController, RepaymentController, InterestAccrualController
+// Backend: loan-servicing-service. Gateway uses discovery locator → prefix
+// with SERVICE.LOAN_SERVICING (= /loan-servicing-service).
+const BASE = `${SERVICE.LOAN_SERVICING}/api/v1`;
+
 export const repaymentApi = {
-  // Schedule — backend: GET /api/v1/schedules/loan/{loanAccountId}
+  // Schedule
   getSchedule: (loanAccountId) =>
-    axiosClient.get(`/api/v1/schedules/loan/${loanAccountId}`),
+    axiosClient.get(`${BASE}/schedules/loan/${loanAccountId}`),
 
-  // Backend: POST /api/v1/schedules/generate  (loanAccountId in body)
   generateSchedule: (loanAccountId) =>
-    axiosClient.post('/api/v1/schedules/generate', { loanAccountId }),
+    axiosClient.post(`${BASE}/schedules/generate`, { loanAccountId }),
 
-  // Repayments — backend: GET /api/v1/repayments/loan/{loanAccountId}
+  // Repayments
   getRepayments: (loanAccountId) =>
-    axiosClient.get(`/api/v1/repayments/loan/${loanAccountId}`),
+    axiosClient.get(`${BASE}/repayments/loan/${loanAccountId}`),
 
-  // Backend: POST /api/v1/repayments  (loanAccountId in body)
   recordRepayment: (loanAccountId, data) =>
-    axiosClient.post('/api/v1/repayments', { loanAccountId, ...data }),
+    axiosClient.post(`${BASE}/repayments`, { loanAccountId, ...data }),
 
-  // Interest accrual — backend: GET /api/v1/accruals/loan/{loanAccountId}
+  // Interest accrual
   getAccruals: (loanAccountId) =>
-    axiosClient.get(`/api/v1/accruals/loan/${loanAccountId}`),
+    axiosClient.get(`${BASE}/accruals/loan/${loanAccountId}`),
 
-  // Backend: POST /api/v1/accruals  (loanAccountId in body)
   postAccrual: (loanAccountId, data) =>
-    axiosClient.post('/api/v1/accruals', { loanAccountId, ...data }),
+    axiosClient.post(`${BASE}/accruals`, { loanAccountId, ...data }),
+};
+
+// Alias for components that import { scheduleApi } directly.
+export const scheduleApi = {
+  getByLoan: (loanAccountId) => repaymentApi.getSchedule(loanAccountId),
+  generate: (loanAccountId) => repaymentApi.generateSchedule(loanAccountId),
 };
