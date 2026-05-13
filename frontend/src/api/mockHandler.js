@@ -1,5 +1,5 @@
 import db from './mockDB';
-import { calculateEMI, generateSchedule } from '../utils/helpers';
+import { generateSchedule } from '../utils/helpers';
 
 // Mock layer used when REACT_APP_USE_MOCK=true. It mirrors the real backend
 // route shape (gateway service prefix + original controller path) so that
@@ -14,7 +14,7 @@ const SERVICE_PREFIXES = [
   '/loan-servicing-service',
   '/gl-ledger-service',
   '/delinquency-collections-npamodule',
-  '/notification',
+  '/notification-service',
   '/loancore360-analytics',
 ];
 
