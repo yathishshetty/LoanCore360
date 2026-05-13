@@ -35,3 +35,21 @@ export const applicationApi = {
       { status }
     ),
 };
+
+// Alias for components that import { documentApi } directly.
+// Maps the expected method names onto the document endpoints on applicationApi.
+export const documentApi = {
+  listForApplication: (applicationId) => applicationApi.getDocuments(applicationId),
+  upload: (applicationId, file, docType) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    if (docType) fd.append('docType', docType);
+    return applicationApi.uploadDocument(applicationId, fd);
+  },
+  verify: (applicationId, documentId, payload) =>
+    applicationApi.verifyDocument(applicationId, documentId, payload?.status || payload),
+  delete: (applicationId, documentId) =>
+    axiosClient.delete(`/api/v1/applications/${applicationId}/documents/${documentId}`),
+  downloadUrl: (applicationId, documentId) =>
+    `/api/v1/applications/${applicationId}/documents/${documentId}/download`,
+};

@@ -21,3 +21,9 @@ export const productApi = {
   addChargeRule: (productId, data) =>
     axiosClient.post(`/api/v1/loan-products/${productId}/charge-rules`, data),
 };
+
+// Alias for components that import { interestRuleApi } directly.
+export const interestRuleApi = {
+  current: (productId) => productApi.getInterestRules(productId),
+  add: (productId, data) => productApi.addInterestRule(productId, data),
+};
