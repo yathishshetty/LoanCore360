@@ -44,6 +44,32 @@ export const calculateEMI = (principal, annualRate, tenureMonths) => {
   return Math.round(emi * 100) / 100;
 };
 
+// Generate a flat EMI schedule preview (used only by the dev mockHandler).
+// Real schedules come from loan-servicing-service in production.
+export const generateSchedule = (principal, annualRate, tenureMonths, startDate) => {
+  const emi = calculateEMI(principal, annualRate, tenureMonths);
+  const monthlyRate = annualRate / 12 / 100;
+  const start = startDate ? new Date(startDate) : new Date();
+  let balance = principal;
+  const rows = [];
+  for (let i = 1; i <= tenureMonths; i++) {
+    const interestDue = +(balance * monthlyRate).toFixed(2);
+    const principalDue = +(emi - interestDue).toFixed(2);
+    balance = +(balance - principalDue).toFixed(2);
+    const dueDate = new Date(start);
+    dueDate.setMonth(dueDate.getMonth() + i);
+    rows.push({
+      installmentNo: i,
+      dueDate: dueDate.toISOString().split('T')[0],
+      principalDue,
+      interestDue,
+      totalDue: +(principalDue + interestDue).toFixed(2),
+      status: 'DUE',
+    });
+  }
+  return rows;
+};
+
 export const getStatusBadgeClass = (status) => {
   if (!status) return 'badge-secondary';
   const s = String(status).toUpperCase();

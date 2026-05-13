@@ -46,7 +46,7 @@ export const reportsApi = {
 export const notificationApi = {
   // Backend has GET /notifications/user/{userId}. The current user's id must come from JWT.
   // The frontend should pass the user id explicitly until backend adds a /notifications/me endpoint.
-  getAll: (userId) => axiosClient.get(`/notifications/user/${userId}`),
+  getAll: (userId) => axiosClient.get(`/notifications/user/${userId}`, { silent: true }),
 
   // Backend: PUT (not PATCH) /notifications/{notificationId}/read
   markAsRead: (id) => axiosClient.put(`/notifications/${id}/read`),

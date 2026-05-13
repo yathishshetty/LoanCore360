@@ -28,3 +28,9 @@ export const repaymentApi = {
   postAccrual: (loanAccountId, data) =>
     axiosClient.post('/api/v1/accruals', { loanAccountId, ...data }),
 };
+
+// Alias for components that import { scheduleApi } directly.
+export const scheduleApi = {
+  getByLoan: (loanAccountId) => repaymentApi.getSchedule(loanAccountId),
+  generate: (loanAccountId) => repaymentApi.generateSchedule(loanAccountId),
+};
