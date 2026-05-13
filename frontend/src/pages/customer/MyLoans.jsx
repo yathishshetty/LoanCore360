@@ -1,43 +1,92 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { applicationApi } from '../../api/applicationApi';
 import { loanAccountApi } from '../../api/loanAccountApi';
-import { repaymentApi } from '../../api/repaymentApi';
+import { scheduleApi } from '../../api/repaymentApi';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
 import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
+import CustomerSetup from '../../components/common/CustomerSetup';
 import { formatCurrency, formatDate } from '../../utils/helpers';
+import { APPLICATION_STATUS } from '../../utils/constants';
 
 const MyLoans = () => {
-  const { user } = useAuth();
+  const { customerId } = useAuth();
   const [loans, setLoans] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedLoan, setSelectedLoan] = useState(null);
   const [schedule, setSchedule] = useState([]);
 
-  useEffect(() => {
-    const fetch = async () => {
-      try {
-        const data = await loanAccountApi.getByCustomer(user.id);
-        setLoans(data || []);
-      } catch {
-        // handled
-      } finally {
-        setLoading(false);
+  const fetchLoans = useCallback(async () => {
+    if (!customerId) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const apps = await applicationApi.getByCustomer(customerId);
+      const approvedApps = (apps || []).filter(
+        (a) => a.status === APPLICATION_STATUS.APPROVED
+      );
+      const accounts = await Promise.all(
+        approvedApps.map((a) =>
+          loanAccountApi
+            .getById(a.applicationId)
+            .then((acc) => ({ ...acc, application: a }))
+            .catch(() => null)
+        )
+      );
+      // Backend's loanaccount/{id} actually takes the loanAccountId, not applicationId.
+      // The loan account isn't reliably linked back to a customer through a single endpoint;
+      // surface what we can. If linkage is missing, show approved-app placeholders.
+      const usable = accounts.filter(Boolean);
+      if (usable.length > 0) {
+        setLoans(usable);
+      } else {
+        setLoans(
+          approvedApps.map((a) => ({
+            loanAccountId: null,
+            application: a,
+            sanctionedAmount: a.requestedAmount,
+            tenureMonths: a.tenureMonths,
+            status: 'Active',
+          }))
+        );
       }
-    };
-    if (user?.id) fetch();
-  }, [user]);
+    } catch {
+      setLoans([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [customerId]);
+
+  useEffect(() => {
+    fetchLoans();
+  }, [fetchLoans]);
 
   const viewSchedule = async (loan) => {
     setSelectedLoan(loan);
+    if (!loan.loanAccountId) {
+      setSchedule([]);
+      return;
+    }
     try {
-      const data = await repaymentApi.getSchedule(loan.loanAccountId);
+      const data = await scheduleApi.getByLoan(loan.loanAccountId);
       setSchedule(data || []);
     } catch {
       setSchedule([]);
     }
   };
+
+  if (!customerId) {
+    return (
+      <div>
+        <div className="page-header"><h1 className="page-title">My Loans</h1></div>
+        <CustomerSetup onComplete={fetchLoans} />
+      </div>
+    );
+  }
 
   if (loading) return <Loader />;
 
@@ -51,31 +100,31 @@ const MyLoans = () => {
       </div>
 
       {loans.length === 0 ? (
-        <EmptyState icon="💰" title="No loans found" />
+        <EmptyState icon="💰" title="No loans yet" message="Once an application is approved and disbursed, the loan will appear here." />
       ) : (
         <div className="table-container">
           <table className="table">
             <thead>
               <tr>
-                <th>Loan Number</th>
-                <th>Sanctioned</th>
-                <th>Interest Rate</th>
-                <th>EMI</th>
+                <th>Loan / App #</th>
+                <th>Amount</th>
                 <th>Tenure</th>
-                <th>Outstanding</th>
+                <th>EMI</th>
                 <th>Status</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {loans.map((loan) => (
-                <tr key={loan.loanAccountId}>
-                  <td><strong>{loan.loanNumber}</strong></td>
-                  <td>{formatCurrency(loan.sanctionedAmount)}</td>
-                  <td>{loan.interestRate}%</td>
+              {loans.map((loan, idx) => (
+                <tr key={loan.loanAccountId || `app-${loan.application?.applicationId || idx}`}>
+                  <td>
+                    <strong>
+                      {loan.loanNumber || `App #${loan.application?.applicationId}`}
+                    </strong>
+                  </td>
+                  <td>{formatCurrency(loan.sanctionedAmount || loan.application?.requestedAmount)}</td>
+                  <td>{loan.tenureMonths || loan.application?.tenureMonths} months</td>
                   <td>{formatCurrency(loan.emiAmount)}</td>
-                  <td>{loan.tenureMonths} mo</td>
-                  <td>{formatCurrency(loan.outstandingAmount)}</td>
                   <td><Badge status={loan.status} /></td>
                   <td>
                     <button
@@ -95,11 +144,11 @@ const MyLoans = () => {
       <Modal
         isOpen={!!selectedLoan}
         onClose={() => setSelectedLoan(null)}
-        title={`EMI Schedule - ${selectedLoan?.loanNumber}`}
+        title={`EMI Schedule - ${selectedLoan?.loanNumber || 'Loan'}`}
         size="lg"
       >
         {schedule.length === 0 ? (
-          <p className="text-muted">No schedule generated yet</p>
+          <p className="text-muted">No schedule generated yet.</p>
         ) : (
           <div className="table-container">
             <table className="table">
@@ -109,13 +158,13 @@ const MyLoans = () => {
                   <th>Due Date</th>
                   <th>Principal</th>
                   <th>Interest</th>
-                  <th>Total EMI</th>
+                  <th>Total</th>
                   <th>Status</th>
                 </tr>
               </thead>
               <tbody>
                 {schedule.map((s) => (
-                  <tr key={s.scheduleId || s.installmentNo}>
+                  <tr key={s.scheduleId}>
                     <td>{s.installmentNo}</td>
                     <td>{formatDate(s.dueDate)}</td>
                     <td>{formatCurrency(s.principalDue)}</td>

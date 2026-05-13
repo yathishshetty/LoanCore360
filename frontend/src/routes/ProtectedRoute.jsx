@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import Loader from '../components/common/Loader';
 
 const ProtectedRoute = ({ children, allowedRoles }) => {
-  const { user, loading, isAuthenticated, hasRole } = useAuth();
+  const { loading, isAuthenticated, hasRole } = useAuth();
   const location = useLocation();
 
   if (loading) return <Loader message="Authenticating..." />;

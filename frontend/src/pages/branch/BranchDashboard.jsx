@@ -5,23 +5,24 @@ import { customerApi } from '../../api/customerApi';
 import StatCard from '../../components/common/StatCard';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
-import { formatCurrency, formatDate } from '../../utils/helpers';
+import { formatCurrency, formatDate, formatStatusLabel } from '../../utils/helpers';
+import { APPLICATION_STATUS } from '../../utils/constants';
 
 const BranchDashboard = () => {
   const navigate = useNavigate();
   const [apps, setApps] = useState([]);
-  const [customers, setCustomers] = useState([]);
+  const [customerCount, setCustomerCount] = useState(0);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetch = async () => {
       try {
-        const [a, c] = await Promise.all([
-          applicationApi.getAll(),
-          customerApi.getAll(),
+        const [applicationsResp, count] = await Promise.all([
+          applicationApi.getAll().catch(() => []),
+          customerApi.getCount().catch(() => 0),
         ]);
-        setApps(a || []);
-        setCustomers(c || []);
+        setApps(applicationsResp || []);
+        setCustomerCount(typeof count === 'number' ? count : count?.count || 0);
       } catch {
         // handled
       } finally {
@@ -33,9 +34,11 @@ const BranchDashboard = () => {
 
   if (loading) return <Loader />;
 
-  const draftCount = apps.filter((a) => a.status === 'Draft').length;
-  const submittedCount = apps.filter((a) => a.status === 'Submitted').length;
-  const approvedCount = apps.filter((a) => a.status === 'Approved').length;
+  const draftCount = apps.filter((a) => a.status === APPLICATION_STATUS.DRAFT).length;
+  const submittedCount = apps.filter(
+    (a) => a.status === APPLICATION_STATUS.SUBMITTED || a.status === APPLICATION_STATUS.UNDER_REVIEW
+  ).length;
+  const approvedCount = apps.filter((a) => a.status === APPLICATION_STATUS.APPROVED).length;
 
   return (
     <div>
@@ -44,18 +47,15 @@ const BranchDashboard = () => {
           <h1 className="page-title">Branch Dashboard</h1>
           <p className="page-subtitle">Manage applications and customers</p>
         </div>
-        <button
-          className="btn btn-primary"
-          onClick={() => navigate('/branch/new-application')}
-        >
+        <button className="btn btn-primary" onClick={() => navigate('/branch/new-application')}>
           + New Application
         </button>
       </div>
 
       <div className="stats-grid">
-        <StatCard label="Total Customers" value={customers.length} icon="👥" />
+        <StatCard label="Total Customers" value={customerCount} icon="👥" />
         <StatCard label="Draft Applications" value={draftCount} icon="📝" />
-        <StatCard label="Submitted" value={submittedCount} icon="📤" type="warning" />
+        <StatCard label="Submitted / In Review" value={submittedCount} icon="📤" type="warning" />
         <StatCard label="Approved" value={approvedCount} icon="✅" type="success" />
       </div>
 
@@ -88,11 +88,11 @@ const BranchDashboard = () => {
                 {apps.slice(0, 8).map((a) => (
                   <tr key={a.applicationId}>
                     <td>#{a.applicationId}</td>
-                    <td>{a.customerName || '-'}</td>
+                    <td>{a.customerName || `#${a.customerId}`}</td>
                     <td>{formatCurrency(a.requestedAmount)}</td>
                     <td>{a.tenureMonths} mo</td>
                     <td>{formatDate(a.applicationDate)}</td>
-                    <td><Badge status={a.status} /></td>
+                    <td><Badge status={a.status} label={formatStatusLabel(a.status)} /></td>
                   </tr>
                 ))}
               </tbody>

@@ -3,7 +3,8 @@ import { applicationApi } from '../../api/applicationApi';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
 import EmptyState from '../../components/common/EmptyState';
-import { formatCurrency, formatDate } from '../../utils/helpers';
+import { formatCurrency, formatDate, formatStatusLabel } from '../../utils/helpers';
+import { APPLICATION_STATUS } from '../../utils/constants';
 
 const DecisionHistory = () => {
   const [apps, setApps] = useState([]);
@@ -12,10 +13,13 @@ const DecisionHistory = () => {
   useEffect(() => {
     const fetch = async () => {
       try {
-        const data = await applicationApi.getAll({ status: 'Approved,Rejected' });
-        setApps(data || []);
+        const [approved, rejected] = await Promise.all([
+          applicationApi.getByStatus(APPLICATION_STATUS.APPROVED).catch(() => []),
+          applicationApi.getByStatus(APPLICATION_STATUS.REJECTED).catch(() => []),
+        ]);
+        setApps([...(approved || []), ...(rejected || [])]);
       } catch {
-        // handled
+        setApps([]);
       } finally {
         setLoading(false);
       }
@@ -41,7 +45,7 @@ const DecisionHistory = () => {
                 <th>App ID</th>
                 <th>Customer</th>
                 <th>Amount</th>
-                <th>Decision Date</th>
+                <th>Applied</th>
                 <th>Status</th>
               </tr>
             </thead>
@@ -49,10 +53,10 @@ const DecisionHistory = () => {
               {apps.map((a) => (
                 <tr key={a.applicationId}>
                   <td>#{a.applicationId}</td>
-                  <td>{a.customerName || '-'}</td>
+                  <td>{a.customerName || `#${a.customerId}`}</td>
                   <td>{formatCurrency(a.requestedAmount)}</td>
-                  <td>{formatDate(a.decisionDate || a.applicationDate)}</td>
-                  <td><Badge status={a.status} /></td>
+                  <td>{formatDate(a.applicationDate)}</td>
+                  <td><Badge status={a.status} label={formatStatusLabel(a.status)} /></td>
                 </tr>
               ))}
             </tbody>

@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { approvalApi } from '../../api/approvalApi';
+import { applicationApi } from '../../api/applicationApi';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
 import EmptyState from '../../components/common/EmptyState';
-import { formatCurrency, formatDate } from '../../utils/helpers';
+import { formatCurrency, formatDate, formatStatusLabel } from '../../utils/helpers';
+import { APPLICATION_STATUS } from '../../utils/constants';
 
 const PendingApprovals = () => {
   const navigate = useNavigate();
@@ -14,10 +15,13 @@ const PendingApprovals = () => {
   useEffect(() => {
     const fetch = async () => {
       try {
-        const data = await approvalApi.getPendingApplications();
-        setApps(data || []);
+        const [submitted, underReview] = await Promise.all([
+          applicationApi.getByStatus(APPLICATION_STATUS.SUBMITTED).catch(() => []),
+          applicationApi.getByStatus(APPLICATION_STATUS.UNDER_REVIEW).catch(() => []),
+        ]);
+        setApps([...(submitted || []), ...(underReview || [])]);
       } catch {
-        // handled
+        setApps([]);
       } finally {
         setLoading(false);
       }
@@ -54,12 +58,12 @@ const PendingApprovals = () => {
               {apps.map((a) => (
                 <tr key={a.applicationId}>
                   <td>#{a.applicationId}</td>
-                  <td><strong>{a.customerName || '-'}</strong></td>
-                  <td>{a.productName || '-'}</td>
+                  <td><strong>{a.customerName || `#${a.customerId}`}</strong></td>
+                  <td>{a.productName || `#${a.productId}`}</td>
                   <td>{formatCurrency(a.requestedAmount)}</td>
                   <td>{a.tenureMonths} mo</td>
                   <td>{formatDate(a.applicationDate)}</td>
-                  <td><Badge status={a.status} /></td>
+                  <td><Badge status={a.status} label={formatStatusLabel(a.status)} /></td>
                   <td>
                     <button
                       className="btn btn-primary btn-sm"

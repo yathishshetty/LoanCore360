@@ -1,23 +1,23 @@
 import React, { useState } from 'react';
 import { collectionsApi } from '../../api/collectionsApi';
-import Badge from '../../components/common/Badge';
 import EmptyState from '../../components/common/EmptyState';
 import { formatDateTime } from '../../utils/helpers';
+import { ACTION_TYPES } from '../../utils/constants';
 import { toast } from 'react-toastify';
 
 const ActionLog = () => {
-  const [loanAccountId, setLoanAccountId] = useState('');
+  const [loanId, setLoanId] = useState('');
   const [actions, setActions] = useState([]);
   const [loading, setLoading] = useState(false);
 
   const loadActions = async () => {
-    if (!loanAccountId) {
+    if (!loanId) {
       toast.error('Enter a loan account ID');
       return;
     }
     setLoading(true);
     try {
-      const data = await collectionsApi.getActions(loanAccountId);
+      const data = await collectionsApi.getHistory(loanId);
       setActions(data || []);
     } catch {
       setActions([]);
@@ -39,8 +39,8 @@ const ActionLog = () => {
             <input
               type="number"
               className="form-control"
-              value={loanAccountId}
-              onChange={(e) => setLoanAccountId(e.target.value)}
+              value={loanId}
+              onChange={(e) => setLoanId(e.target.value)}
             />
           </div>
           <div className="form-group" style={{ display: 'flex', alignItems: 'flex-end' }}>
@@ -61,18 +61,20 @@ const ActionLog = () => {
                   <th>Action ID</th>
                   <th>Date</th>
                   <th>Type</th>
-                  <th>Notes</th>
-                  <th>By</th>
+                  <th>Remarks</th>
                 </tr>
               </thead>
               <tbody>
                 {actions.map((a) => (
-                  <tr key={a.actionId}>
-                    <td>#{a.actionId}</td>
-                    <td>{formatDateTime(a.actionDate)}</td>
-                    <td><Badge status="Initiated" label={a.actionType} /></td>
-                    <td>{a.notes}</td>
-                    <td>{a.officerName || '-'}</td>
+                  <tr key={a.id || a.actionId}>
+                    <td>#{a.id || a.actionId}</td>
+                    <td>{formatDateTime(a.actionDate || a.timestamp)}</td>
+                    <td>
+                      {ACTION_TYPES.includes(a.actionType || a.action)
+                        ? a.actionType || a.action
+                        : a.actionType || a.action || '-'}
+                    </td>
+                    <td>{a.remarks || a.notes || '-'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -80,9 +82,7 @@ const ActionLog = () => {
           </div>
         </div>
       ) : (
-        loanAccountId && !loading && (
-          <EmptyState icon="📞" title="No actions recorded" />
-        )
+        loanId && !loading && <EmptyState icon="📞" title="No actions recorded" />
       )}
     </div>
   );

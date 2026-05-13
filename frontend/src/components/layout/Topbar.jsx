@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { ROLE_LABELS } from '../../utils/constants';
-import { notificationApi } from '../../api/reportsApi';
+import { notificationApi } from '../../api/notificationApi';
 import './Topbar.css';
 
 const Topbar = () => {
@@ -11,49 +11,47 @@ const Topbar = () => {
   const [unreadCount, setUnreadCount] = useState(0);
   const [showMenu, setShowMenu] = useState(false);
 
+  const fetchUnread = useCallback(async () => {
+    if (!user?.userId) return;
+    try {
+      const list = await notificationApi.getByUser(user.userId);
+      const unread = (list || []).filter((n) => !n.isRead && n.read !== true).length;
+      setUnreadCount(unread);
+    } catch {
+      // silent
+    }
+  }, [user?.userId]);
+
   useEffect(() => {
-    const fetchUnread = async () => {
-      try {
-        const data = await notificationApi.getUnreadCount();
-        setUnreadCount(data?.count || 0);
-      } catch {
-        // silent fail
-      }
-    };
     fetchUnread();
     const interval = setInterval(fetchUnread, 60000);
     return () => clearInterval(interval);
-  }, []);
+  }, [fetchUnread]);
 
   const handleLogout = () => {
     logout();
     navigate('/login');
   };
 
+  const initial = (user?.username || 'U').charAt(0).toUpperCase();
+
   return (
     <header className="topbar">
       <div className="topbar-left">
-        <h2 className="topbar-greeting">
-          Welcome back, {user?.name?.split(' ')[0]} 👋
-        </h2>
-        <span className="topbar-role">{ROLE_LABELS[user?.role]}</span>
+        <h2 className="topbar-greeting">Welcome back, {user?.username} 👋</h2>
+        <span className="topbar-role">{ROLE_LABELS[user?.role] || user?.role}</span>
       </div>
       <div className="topbar-right">
-        <button className="icon-btn" onClick={() => navigate('/notifications')}>
+        <button className="icon-btn" onClick={() => navigate('/notifications')} title="Notifications">
           🔔
           {unreadCount > 0 && <span className="notif-badge">{unreadCount}</span>}
         </button>
         <div className="user-menu">
-          <button
-            className="user-btn"
-            onClick={() => setShowMenu(!showMenu)}
-          >
-            <div className="user-avatar">
-              {user?.name?.charAt(0).toUpperCase()}
-            </div>
+          <button className="user-btn" onClick={() => setShowMenu(!showMenu)}>
+            <div className="user-avatar">{initial}</div>
             <div className="user-info">
-              <div className="user-name">{user?.name}</div>
-              <div className="user-email">{user?.email}</div>
+              <div className="user-name">{user?.username}</div>
+              <div className="user-email">{ROLE_LABELS[user?.role] || user?.role}</div>
             </div>
             <span style={{ fontSize: '12px' }}>▼</span>
           </button>
@@ -61,9 +59,6 @@ const Topbar = () => {
             <div className="user-dropdown">
               <button onClick={() => { setShowMenu(false); navigate('/profile'); }}>
                 👤 Profile
-              </button>
-              <button onClick={() => { setShowMenu(false); navigate('/change-password'); }}>
-                🔑 Change Password
               </button>
               <hr />
               <button onClick={handleLogout} className="logout">
