@@ -1,28 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { analyticsApi } from '../../api/analyticsApi';
+import { collectionsApi } from '../../api/collectionsApi';
 import StatCard from '../../components/common/StatCard';
 import Loader from '../../components/common/Loader';
-import { formatCurrency } from '../../utils/helpers';
+import Badge from '../../components/common/Badge';
+import { formatCurrency, formatDate } from '../../utils/helpers';
 
 const CollectionsDashboard = () => {
   const navigate = useNavigate();
-  const [overdue, setOverdue] = useState(null);
-  const [par, setPar] = useState(null);
-  const [npa, setNpa] = useState(null);
+  const [overdue, setOverdue] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetch = async () => {
       try {
-        const [o, p, n] = await Promise.all([
-          analyticsApi.getOverdue().catch(() => null),
-          analyticsApi.getPar().catch(() => null),
-          analyticsApi.getNpa().catch(() => null),
-        ]);
-        setOverdue(o);
-        setPar(p);
-        setNpa(n);
+        const data = await collectionsApi.getOverdueAccounts();
+        setOverdue(Array.isArray(data) ? data : (data?.content || data?.accounts || []));
       } catch {
         // handled
       } finally {
@@ -34,18 +27,11 @@ const CollectionsDashboard = () => {
 
   if (loading) return <Loader />;
 
-  const totalOverdue =
-    overdue?.totalOverdueAmount ??
-    overdue?.totalAmount ??
-    overdue?.amount ??
-    0;
-  const totalAccounts =
-    overdue?.totalAccounts ??
-    overdue?.accountCount ??
-    overdue?.count ??
-    0;
-
-  const buckets = overdue?.buckets || overdue?.bucketBreakdown || {};
+  const bucket0 = overdue.filter((o) => o.currentBucket === '0-30').length;
+  const bucket30 = overdue.filter((o) => o.currentBucket === '31-60').length;
+  const bucket60 = overdue.filter((o) => o.currentBucket === '61-90').length;
+  const bucket90 = overdue.filter((o) => o.currentBucket === '90+').length;
+  const totalOverdue = overdue.reduce((s, o) => s + (o.overdueAmount || 0), 0);
 
   return (
     <div>
@@ -57,59 +43,64 @@ const CollectionsDashboard = () => {
       </div>
 
       <div className="stats-grid">
-        <StatCard label="Total Overdue Accounts" value={totalAccounts} icon="⚠️" type="danger" />
-        <StatCard label="Total Overdue Amount" value={formatCurrency(totalOverdue)} icon="💰" type="warning" />
+        <StatCard label="Total Overdue Accounts" value={overdue.length} icon="⚠️" type="danger" />
         <StatCard
-          label="PAR > 30"
-          value={par?.par30Count ?? par?.par30 ?? 0}
-          icon="🟡"
+          label="Total Overdue Amount"
+          value={formatCurrency(totalOverdue)}
+          icon="💰"
           type="warning"
         />
-        <StatCard
-          label="NPA Accounts"
-          value={npa?.npaCount ?? npa?.count ?? 0}
-          icon="🔴"
-          type="danger"
-        />
+        <StatCard label="0-30 Days" value={bucket0} icon="🟡" />
+        <StatCard label="90+ Days" value={bucket90} icon="🔴" type="danger" />
+      </div>
+
+      <div className="stats-grid">
+        <StatCard label="0-30 Bucket" value={bucket0} type="warning" />
+        <StatCard label="31-60 Bucket" value={bucket30} type="warning" />
+        <StatCard label="61-90 Bucket" value={bucket60} type="danger" />
+        <StatCard label="90+ Bucket (NPA)" value={bucket90} type="danger" />
       </div>
 
       <div className="card">
-        <h3 className="card-title">Bucket Distribution</h3>
-        {Object.keys(buckets).length === 0 ? (
-          <p className="text-muted">No bucket data available.</p>
-        ) : (
-          <div className="stats-grid">
-            {Object.entries(buckets).map(([key, val]) => {
-              const obj = typeof val === 'object' && val !== null ? val : { count: val };
-              const type =
-                key.includes('90') ? 'danger' : key.includes('60') ? 'warning' : '';
-              return (
-                <div key={key} className={`stat-card ${type}`}>
-                  <div className="stat-label">Bucket {key}</div>
-                  <div className="stat-value">{obj.count ?? obj.accounts ?? 0}</div>
-                  <div className="stat-change" style={{ color: '#64748b' }}>
-                    {formatCurrency(obj.amount ?? obj.totalAmount ?? 0)}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      <div className="card">
-        <h3 className="card-title">Quick Actions</h3>
-        <div className="flex gap-2">
-          <button className="btn btn-primary" onClick={() => navigate('/collections/overdue')}>
-            View Overdue Accounts
-          </button>
-          <button className="btn btn-outline" onClick={() => navigate('/collections/buckets')}>
-            Bucket Analysis
-          </button>
-          <button className="btn btn-outline" onClick={() => navigate('/collections/actions')}>
-            Action Log
+        <div className="flex-between mb-4">
+          <h3 className="card-title">Overdue Accounts</h3>
+          <button
+            className="btn btn-outline btn-sm"
+            onClick={() => navigate('/collections/overdue')}
+          >
+            View All
           </button>
         </div>
+        {overdue.length === 0 ? (
+          <p className="text-muted">No overdue accounts 🎉</p>
+        ) : (
+          <div className="table-container">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Loan No.</th>
+                  <th>Customer</th>
+                  <th>DPD</th>
+                  <th>Bucket</th>
+                  <th>Overdue Amount</th>
+                  <th>Last Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {overdue.slice(0, 8).map((o) => (
+                  <tr key={o.loanId}>
+                    <td><strong>LN-{o.loanId}</strong></td>
+                    <td>{o.customerName || '-'}</td>
+                    <td>{o.dpd} days</td>
+                    <td><Badge status={o.currentBucket === '90+' ? 'NPA' : 'Overdue'} label={o.currentBucket} /></td>
+                    <td>{formatCurrency(o.overdueAmount || 0)}</td>
+                    <td>-</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

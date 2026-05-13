@@ -1,65 +1,59 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { collectionsApi } from '../../api/collectionsApi';
-import { scheduleApi } from '../../api/repaymentApi';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
 import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
 import { formatCurrency, formatDate } from '../../utils/helpers';
-import { ACTION_TYPES } from '../../utils/constants';
 import { toast } from 'react-toastify';
 
 const OverdueAccounts = () => {
-  const [loanAccountId, setLoanAccountId] = useState('');
-  const [delinquency, setDelinquency] = useState(null);
-  const [overdueSchedule, setOverdueSchedule] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [accounts, setAccounts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [bucketFilter, setBucketFilter] = useState('');
+  const [selected, setSelected] = useState(null);
   const [showAction, setShowAction] = useState(false);
   const [formData, setFormData] = useState({
     actionType: 'Call',
     notes: '',
   });
 
-  const lookup = async () => {
-    if (!loanAccountId) {
-      toast.error('Enter a loan account ID');
-      return;
-    }
-    setLoading(true);
+  const fetch = async () => {
     try {
-      // Force-refresh DPD/bucket from servicing data
-      const d = await collectionsApi.syncStatus(loanAccountId);
-      setDelinquency(d);
-      try {
-        const sched = await scheduleApi.getByLoanStatus(loanAccountId, 'OVERDUE');
-        setOverdueSchedule(sched || []);
-      } catch {
-        setOverdueSchedule([]);
-      }
+      const data = await collectionsApi.getOverdueAccounts();
+      setAccounts(Array.isArray(data) ? data : (data?.content || data?.accounts || []));
     } catch {
-      setDelinquency(null);
-      setOverdueSchedule([]);
+      // handled
     } finally {
       setLoading(false);
     }
   };
 
+  useEffect(() => {
+    fetch();
+  }, []);
+
   const handleAction = async (e) => {
     e.preventDefault();
     try {
-      // CollectionActionRequest fields
-      await collectionsApi.recordAction({
-        loanAccountId: parseInt(loanAccountId, 10),
-        actionType: formData.actionType,
-        notes: formData.notes,
+      await collectionsApi.recordAction(selected.loanId, {
+        ...formData,
+        actionDate: new Date().toISOString(),
       });
       toast.success('Action recorded');
       setShowAction(false);
       setFormData({ actionType: 'Call', notes: '' });
+      fetch();
     } catch {
       // handled
     }
   };
+
+  if (loading) return <Loader />;
+
+  const filtered = bucketFilter
+    ? accounts.filter((a) => a.currentBucket === bucketFilter)
+    : accounts;
 
   return (
     <div>
@@ -68,90 +62,74 @@ const OverdueAccounts = () => {
       </div>
 
       <div className="card">
-        <div className="form-row">
-          <div className="form-group">
-            <label className="form-label">Loan Account ID</label>
-            <input
-              type="number"
-              className="form-control"
-              value={loanAccountId}
-              onChange={(e) => setLoanAccountId(e.target.value)}
-            />
-          </div>
-          <div className="form-group" style={{ display: 'flex', alignItems: 'flex-end' }}>
-            <button className="btn btn-primary" onClick={lookup} disabled={loading}>
-              {loading ? 'Syncing...' : 'Sync & Lookup'}
-            </button>
-          </div>
+        <div className="form-group" style={{ maxWidth: 250 }}>
+          <label className="form-label">Filter by Bucket</label>
+          <select
+            className="form-control"
+            value={bucketFilter}
+            onChange={(e) => setBucketFilter(e.target.value)}
+          >
+            <option value="">All Buckets</option>
+            <option value="0-30">0-30 Days</option>
+            <option value="31-60">31-60 Days</option>
+            <option value="61-90">61-90 Days</option>
+            <option value="90+">90+ Days (NPA)</option>
+          </select>
         </div>
-      </div>
 
-      {loading && <Loader />}
-
-      {delinquency && (
-        <div className="card">
-          <div className="flex-between mb-4">
-            <h3 className="card-title">Delinquency — Loan #{delinquency.loanId || loanAccountId}</h3>
-            <button
-              className="btn btn-primary btn-sm"
-              onClick={() => setShowAction(true)}
-            >
-              Record Action
-            </button>
-          </div>
-          <div className="form-row">
-            <div>
-              <p className="text-muted" style={{ fontSize: 12 }}>DPD (Days Past Due)</p>
-              <p><strong>{delinquency.dpd ?? delinquency.daysPastDue ?? 0}</strong></p>
-            </div>
-            <div>
-              <p className="text-muted" style={{ fontSize: 12 }}>Bucket</p>
-              <p><Badge status={delinquency.bucket === '90+' ? 'NPA' : delinquency.bucket} label={delinquency.bucket} /></p>
-            </div>
-            <div>
-              <p className="text-muted" style={{ fontSize: 12 }}>Status</p>
-              <p><Badge status={delinquency.status} /></p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {overdueSchedule.length > 0 && (
-        <div className="card">
-          <h3 className="card-title">Overdue Installments</h3>
+        {filtered.length === 0 ? (
+          <EmptyState icon="✅" title="No overdue accounts" />
+        ) : (
           <div className="table-container">
             <table className="table">
               <thead>
                 <tr>
-                  <th>#</th>
-                  <th>Due Date</th>
-                  <th>Amount</th>
-                  <th>Status</th>
+                  <th>Loan No.</th>
+                  <th>Customer</th>
+                  <th>DPD</th>
+                  <th>Bucket</th>
+                  <th>Overdue</th>
+                  <th>Contact</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
-                {overdueSchedule.map((s) => (
-                  <tr key={s.scheduleId}>
-                    <td>{s.installmentNumber || s.installmentNo}</td>
-                    <td>{formatDate(s.dueDate)}</td>
-                    <td>{formatCurrency(s.amount || s.totalDue)}</td>
-                    <td><Badge status={s.status} /></td>
+                {filtered.map((a) => (
+                  <tr key={a.loanId}>
+                    <td><strong>LN-{a.loanId}</strong></td>
+                    <td>{a.customerName || '-'}</td>
+                    <td>{a.dpd}</td>
+                    <td>
+                      <Badge
+                        status={a.currentBucket === '90+' ? 'NPA' : 'Overdue'}
+                        label={a.currentBucket}
+                      />
+                    </td>
+                    <td>{formatCurrency(a.overdueAmount || 0)}</td>
+                    <td>-</td>
+                    <td>
+                      <button
+                        className="btn btn-primary btn-sm"
+                        onClick={() => {
+                          setSelected(a);
+                          setShowAction(true);
+                        }}
+                      >
+                        Record Action
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </div>
-      )}
-
-      {!loading && delinquency === null && loanAccountId && (
-        <EmptyState icon="✅" title="No delinquency data" />
-      )}
+        )}
+      </div>
 
       <Modal
         isOpen={showAction}
         onClose={() => setShowAction(false)}
-        title={`Record Collection Action — Loan #${loanAccountId}`}
+        title={`Record Collection Action - LN-${selected?.loanId}`}
       >
         <form onSubmit={handleAction}>
           <div className="form-group">
@@ -161,9 +139,10 @@ const OverdueAccounts = () => {
               value={formData.actionType}
               onChange={(e) => setFormData({ ...formData, actionType: e.target.value })}
             >
-              {ACTION_TYPES.map((t) => (
-                <option key={t} value={t}>{t}</option>
-              ))}
+              <option value="Call">Phone Call</option>
+              <option value="Visit">Field Visit</option>
+              <option value="Email">Email</option>
+              <option value="Notice">Legal Notice</option>
             </select>
           </div>
           <div className="form-group">

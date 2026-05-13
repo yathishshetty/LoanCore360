@@ -106,6 +106,19 @@ public class CollectionsService {
                 .build();
     }
 
+    // Returns all non-resolved delinquency records — feeds Collections dashboard.
+    public List<DelinquencyResponseDTO> getAllOverdue() {
+        return delinquencyRepository.findAll().stream()
+                .filter(d -> d.getStatus() != Status.RESOLVED)
+                .map(d -> DelinquencyResponseDTO.builder()
+                        .loanId(d.getLoanAccountId())
+                        .dpd(d.getDaysPastDue())
+                        .currentBucket(d.getBucket())
+                        .accountStatus(d.getStatus())
+                        .build())
+                .toList();
+    }
+
     public String saveAction(CollectionActionRequest request) {
         CollectionAction action = new CollectionAction();
         action.setLoanAccountId(request.getLoanAccountId());

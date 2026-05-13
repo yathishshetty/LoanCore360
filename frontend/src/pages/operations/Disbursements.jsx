@@ -1,70 +1,71 @@
-import React, { useState } from 'react';
-import { disbursementApi, loanAccountApi } from '../../api/loanAccountApi';
-import { ledgerApi } from '../../api/ledgerApi';
+import React, { useEffect, useState } from 'react';
+import { loanAccountApi } from '../../api/loanAccountApi';
+import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
 import EmptyState from '../../components/common/EmptyState';
+import Modal from '../../components/common/Modal';
 import { formatCurrency, formatDate } from '../../utils/helpers';
-import { DISBURSEMENT_MODES } from '../../utils/constants';
 import { toast } from 'react-toastify';
 
 const Disbursements = () => {
-  const [loanAccountId, setLoanAccountId] = useState('');
-  const [account, setAccount] = useState(null);
-  const [ledger, setLedger] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [formData, setFormData] = useState({
-    amount: '',
-    mode: 'NEFT',
-  });
+  const [loans, setLoans] = useState([]);
+  const [selectedLoan, setSelectedLoan] = useState(null);
+  const [disbursements, setDisbursements] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showModal, setShowModal] = useState(false);
+  const [formData, setFormData] = useState({ amount: '', mode: 'NEFT' });
 
-  const lookup = async () => {
-    if (!loanAccountId) return;
-    setLoading(true);
+  const fetch = async () => {
     try {
-      const acc = await loanAccountApi.getById(loanAccountId);
-      setAccount(acc);
-      setFormData((f) => ({
-        ...f,
-        amount: String(acc?.sanctionedAmount || ''),
-      }));
-      try {
-        const entries = await ledgerApi.getBySource('DISBURSEMENT');
-        setLedger((entries || []).filter((e) => Number(e.loanAccountId) === Number(loanAccountId)));
-      } catch {
-        setLedger([]);
-      }
+      // Backend doesn't filter by query param; pull all and filter client-side.
+      // Status is UPPERCASE on the backend (ACTIVE/CLOSED/NPA).
+      const data = await loanAccountApi.getAll();
+      const list = Array.isArray(data) ? data : (data?.content || []);
+      setLoans(list.filter((l) => l.status === 'ACTIVE'));
     } catch {
-      setAccount(null);
-      setLedger([]);
-      toast.error('Loan account not found');
+      // handled by axios interceptor
     } finally {
       setLoading(false);
     }
   };
 
-  const handleDisburse = async (e) => {
-    e.preventDefault();
-    if (!loanAccountId) {
-      toast.error('Lookup a loan account first');
-      return;
-    }
-    setSubmitting(true);
+  useEffect(() => {
+    fetch();
+  }, []);
+
+  const viewDisbursements = async (loan) => {
+    setSelectedLoan(loan);
     try {
-      // DisbursementDTO: loanAccountId, amount, mode
-      await disbursementApi.disburse({
-        loanAccountId: parseInt(loanAccountId, 10),
-        amount: parseFloat(formData.amount),
-        mode: formData.mode,
-      });
-      toast.success('Disbursement initiated');
-      lookup();
+      const data = await loanAccountApi.getDisbursements(loan.loanAccountId);
+      setDisbursements(data || []);
     } catch {
-      // handled
-    } finally {
-      setSubmitting(false);
+      setDisbursements([]);
     }
   };
+
+  const openDisburse = (loan) => {
+    setSelectedLoan(loan);
+    setFormData({ amount: loan.sanctionedAmount?.toString() || '', mode: 'NEFT' });
+    setShowModal(true);
+  };
+
+  const handleDisburse = async (e) => {
+    e.preventDefault();
+    try {
+      await loanAccountApi.disburse(selectedLoan.loanAccountId, {
+        amount: parseFloat(formData.amount),
+        mode: formData.mode,
+        disbursementDate: new Date().toISOString(),
+      });
+      toast.success('Disbursement initiated');
+      setShowModal(false);
+      fetch();
+    } catch {
+      // handled
+    }
+  };
+
+  if (loading) return <Loader />;
 
   return (
     <div>
@@ -72,103 +73,129 @@ const Disbursements = () => {
         <h1 className="page-title">Disbursements</h1>
       </div>
 
-      <div className="card">
-        <h3 className="card-title">Lookup Loan Account</h3>
-        <div className="form-row">
+      {loans.length === 0 ? (
+        <EmptyState icon="💸" title="No active loans" />
+      ) : (
+        <div className="card">
+          <h3 className="card-title">Active Loan Accounts</h3>
+          <div className="table-container">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Loan No.</th>
+                  <th>Customer</th>
+                  <th>Sanctioned</th>
+                  <th>Disbursed</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loans.map((l) => {
+                  // Heuristic: backend blocks a second disbursement once one is POSTED,
+                  // so for an ACTIVE loan we can assume the full sanctioned amount has
+                  // been disbursed. Until the backend exposes GET /disbursement/loan/{id},
+                  // this is the best we can show.
+                  const disbursed = l.status === 'ACTIVE' ? (l.sanctionedAmount || 0) : 0;
+                  return (
+                    <tr key={l.loanAccountId}>
+                      <td><strong>{l.loanNumber}</strong></td>
+                      <td>{l.customerName || '-'}</td>
+                      <td>{formatCurrency(l.sanctionedAmount)}</td>
+                      <td>{formatCurrency(disbursed)}</td>
+                      <td><Badge status={l.status} /></td>
+                      <td>
+                        <button
+                          className="btn btn-primary btn-sm"
+                          onClick={() => openDisburse(l)}
+                          disabled={disbursed >= (l.sanctionedAmount || 0)}
+                          title={
+                            disbursed >= (l.sanctionedAmount || 0)
+                              ? 'Already disbursed'
+                              : 'Disburse this loan'
+                          }
+                        >
+                          Disburse
+                        </button>{' '}
+                        <button
+                          className="btn btn-outline btn-sm"
+                          onClick={() => viewDisbursements(l)}
+                        >
+                          History
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {selectedLoan && disbursements.length > 0 && (
+        <div className="card">
+          <h3 className="card-title">
+            Disbursement History - {selectedLoan.loanNumber}
+          </h3>
+          <div className="table-container">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Amount</th>
+                  <th>Date</th>
+                  <th>Mode</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {disbursements.map((d) => (
+                  <tr key={d.disbursementId}>
+                    <td>#{d.disbursementId}</td>
+                    <td>{formatCurrency(d.amount)}</td>
+                    <td>{formatDate(d.disbursementDate)}</td>
+                    <td>{d.mode}</td>
+                    <td><Badge status={d.status} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      <Modal
+        isOpen={showModal}
+        onClose={() => setShowModal(false)}
+        title={`Disburse - ${selectedLoan?.loanNumber}`}
+      >
+        <form onSubmit={handleDisburse}>
           <div className="form-group">
-            <label className="form-label">Loan Account ID</label>
+            <label className="form-label">Amount (₹) *</label>
             <input
               type="number"
               className="form-control"
-              value={loanAccountId}
-              onChange={(e) => setLoanAccountId(e.target.value)}
+              value={formData.amount}
+              onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
+              required
             />
           </div>
-          <div className="form-group" style={{ display: 'flex', alignItems: 'flex-end' }}>
-            <button className="btn btn-primary" onClick={lookup} disabled={loading}>
-              {loading ? 'Loading...' : 'Lookup'}
-            </button>
+          <div className="form-group">
+            <label className="form-label">Mode *</label>
+            <select
+              className="form-control"
+              value={formData.mode}
+              onChange={(e) => setFormData({ ...formData, mode: e.target.value })}
+            >
+              <option value="NEFT">NEFT</option>
+              <option value="RTGS">RTGS</option>
+              <option value="Transfer">Transfer</option>
+            </select>
           </div>
-        </div>
-        {account && (
-          <div style={{ background: '#eff6ff', padding: 12, borderRadius: 8 }}>
-            <strong>#{account.loanAccountId}</strong> | App #{account.applicationId} | Sanctioned{' '}
-            {formatCurrency(account.sanctionedAmount)} | <Badge status={account.status} />
-          </div>
-        )}
-      </div>
-
-      {account && (
-        <div className="card">
-          <h3 className="card-title">Disburse Funds</h3>
-          <form onSubmit={handleDisburse}>
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Amount (₹) *</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  className="form-control"
-                  value={formData.amount}
-                  onChange={(e) =>
-                    setFormData({ ...formData, amount: e.target.value })
-                  }
-                  required
-                />
-              </div>
-              <div className="form-group">
-                <label className="form-label">Mode *</label>
-                <select
-                  className="form-control"
-                  value={formData.mode}
-                  onChange={(e) => setFormData({ ...formData, mode: e.target.value })}
-                >
-                  {DISBURSEMENT_MODES.map((m) => (
-                    <option key={m} value={m}>{m}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            <button type="submit" className="btn btn-success" disabled={submitting}>
-              {submitting ? 'Processing...' : 'Confirm Disbursement'}
-            </button>
-          </form>
-        </div>
-      )}
-
-      {account && (
-        <div className="card">
-          <h3 className="card-title">Disbursement Ledger Entries</h3>
-          {ledger.length === 0 ? (
-            <EmptyState icon="📒" title="No disbursement entries" />
-          ) : (
-            <div className="table-container">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th>Entry ID</th>
-                    <th>Type</th>
-                    <th>Amount</th>
-                    <th>Source</th>
-                    <th>Date</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {ledger.map((e) => (
-                    <tr key={e.entryId}>
-                      <td>#{e.entryId}</td>
-                      <td>{e.entryType}</td>
-                      <td>{formatCurrency(e.amount)}</td>
-                      <td>{e.source}</td>
-                      <td>{formatDate(e.entryDate)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
+          <button type="submit" className="btn btn-success">Confirm Disbursement</button>
+        </form>
+      </Modal>
     </div>
   );
 };

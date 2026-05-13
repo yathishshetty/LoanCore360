@@ -10,4 +10,5 @@ public class LoanAppResponse {
     private Long productId;
     private BigDecimal requestedAmount;
     private Integer tenureMonths;
+    private String customerName;
 }

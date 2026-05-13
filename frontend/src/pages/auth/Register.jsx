@@ -34,7 +34,7 @@ const Register = () => {
       toast.success('Registration successful! Please login.');
       navigate('/login');
     } catch {
-      // handled
+      // handled by interceptor
     } finally {
       setLoading(false);
     }
@@ -56,7 +56,7 @@ const Register = () => {
           <p className="text-muted mb-4">Sign up to get started</p>
           <form onSubmit={handleSubmit}>
             <div className="form-group">
-              <label className="form-label">Username *</label>
+              <label className="form-label">Username</label>
               <input
                 type="text"
                 name="username"
@@ -64,12 +64,13 @@ const Register = () => {
                 value={formData.username}
                 onChange={handleChange}
                 required
+                placeholder="pick-a-username"
                 autoComplete="username"
               />
             </div>
             <div className="form-row">
               <div className="form-group">
-                <label className="form-label">Email *</label>
+                <label className="form-label">Email</label>
                 <input
                   type="email"
                   name="email"
@@ -80,7 +81,7 @@ const Register = () => {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Phone *</label>
+                <label className="form-label">Phone</label>
                 <input
                   type="tel"
                   name="phone"
@@ -107,12 +108,12 @@ const Register = () => {
                 ))}
               </select>
               <small className="text-muted" style={{ fontSize: 12, marginTop: 4, display: 'block' }}>
-                Pick your role — you'll be redirected to the matching dashboard after login.
+                Select your role — you'll be redirected to the matching dashboard after login.
               </small>
             </div>
             <div className="form-row">
               <div className="form-group">
-                <label className="form-label">Password *</label>
+                <label className="form-label">Password</label>
                 <input
                   type="password"
                   name="password"
@@ -125,7 +126,7 @@ const Register = () => {
                 />
               </div>
               <div className="form-group">
-                <label className="form-label">Confirm *</label>
+                <label className="form-label">Confirm</label>
                 <input
                   type="password"
                   name="confirmPassword"

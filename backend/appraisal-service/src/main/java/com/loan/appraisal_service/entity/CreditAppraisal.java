@@ -23,7 +23,7 @@ public class CreditAppraisal {
 
     @NotNull(message = "Score is required")
     @Min(value = 0, message = "Score must be at least 0")
-    @Max(value = 100, message = "Score must not exceed 100")
+    @Max(value = 1000, message = "Score must not exceed 1000")
     @Column(name = "Score", nullable = false)
     private Integer score;
 

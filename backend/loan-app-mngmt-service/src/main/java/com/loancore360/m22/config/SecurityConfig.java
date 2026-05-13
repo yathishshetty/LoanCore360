@@ -65,8 +65,15 @@ public class SecurityConfig {
                                 "BRANCH_OFFICER", "ADMIN", "CUSTOMER", "APPROVER")
 
                         // ── Loan Applications ─────────────────────────────
+                        // Two-stage application:
+                        //   Stage 1 (Intent): CUSTOMER creates the application in DRAFT.
+                        //   Stage 2 (Capture): BRANCH_OFFICER reviews, collects KYC docs,
+                        //                      then PATCH /submit moves it to SUBMITTED.
+                        // PATCH /submit is intentionally restricted to BRANCH_OFFICER only
+                        // (already configured above), so the customer cannot escalate their
+                        // own draft past Stage 1.
                         .requestMatchers(HttpMethod.POST,
-                                "/api/v1/applications/**").hasAnyRole("BRANCH_OFFICER", "ADMIN")
+                                "/api/v1/applications/**").hasAnyRole("BRANCH_OFFICER", "ADMIN", "CUSTOMER")
                         .requestMatchers(HttpMethod.PUT,
                                 "/api/v1/applications/**").hasAnyRole("BRANCH_OFFICER", "ADMIN")
                         .requestMatchers(HttpMethod.PATCH,
@@ -75,7 +82,7 @@ public class SecurityConfig {
                                 "/api/v1/applications/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/applications/**").hasAnyRole(
-                                "BRANCH_OFFICER", "ADMIN", "CUSTOMER", "APPROVER")
+                                "BRANCH_OFFICER", "ADMIN", "CUSTOMER", "APPROVER", "OPERATIONS")
 
                         // ── Loan Documents ────────────────────────────────
                         .requestMatchers(HttpMethod.POST,

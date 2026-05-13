@@ -52,7 +52,7 @@ public class SecurityConfig {
                                 "/api/v1/loan-products/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/loan-products/**").hasAnyRole(
-                                "ADMIN", "BRANCH_OFFICER", "APPROVER", "OPERATIONS")
+                                "ADMIN", "BRANCH_OFFICER", "APPROVER", "OPERATIONS", "CUSTOMER")
 
                         // ── Interest Rules ─────────────────────────────────
                         .requestMatchers(HttpMethod.POST,
@@ -65,7 +65,7 @@ public class SecurityConfig {
                                 "/api/v1/loan-products/*/interest-rules/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/loan-products/*/interest-rules/**").hasAnyRole(
-                                "ADMIN", "BRANCH_OFFICER", "APPROVER", "OPERATIONS")
+                                "ADMIN", "BRANCH_OFFICER", "APPROVER", "OPERATIONS", "CUSTOMER")
 
                         // ── Charge Rules ───────────────────────────────────
                         .requestMatchers(HttpMethod.POST,
@@ -76,7 +76,7 @@ public class SecurityConfig {
                                 "/api/v1/loan-products/*/charge-rules/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/loan-products/*/charge-rules/**").hasAnyRole(
-                                "ADMIN", "BRANCH_OFFICER", "APPROVER", "OPERATIONS")
+                                "ADMIN", "BRANCH_OFFICER", "APPROVER", "OPERATIONS", "CUSTOMER")
 
                         // ── Everything else authenticated ──────────────────
                         .anyRequest().authenticated()

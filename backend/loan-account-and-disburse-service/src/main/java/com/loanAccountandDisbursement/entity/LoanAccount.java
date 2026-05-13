@@ -35,4 +35,12 @@ public class LoanAccount {
 
     @Enumerated(EnumType.STRING)
     private LoanStatus status;
+
+    // Not persisted — populated at read-time from loan-app-mngmt-service via Feign
+    @Transient
+    private String customerName;
+
+    // Not persisted — sum of DUE/OVERDUE installments fetched from loan-servicing
+    @Transient
+    private BigDecimal outstandingAmount;
 }
