@@ -1,16 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { productApi, interestRuleApi } from '../../api/productApi';
+import { productApi } from '../../api/productApi';
 import Loader from '../../components/common/Loader';
 import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
-import { formatDate, todayIso } from '../../utils/helpers';
+import { formatDate } from '../../utils/helpers';
 import { toast } from 'react-toastify';
-
-const blank = {
-  Rate: '',
-  effectiveFrom: todayIso(),
-  effectiveTo: '',
-};
 
 const InterestRules = () => {
   const [products, setProducts] = useState([]);
@@ -18,18 +12,19 @@ const InterestRules = () => {
   const [rules, setRules] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
-  const [formData, setFormData] = useState(blank);
-  const [closingRuleId, setClosingRuleId] = useState(null);
-  const [closeDate, setCloseDate] = useState('');
+  const [formData, setFormData] = useState({
+    rate: '',
+    effectiveFrom: new Date().toISOString().split('T')[0],
+    effectiveTo: '',
+  });
 
   useEffect(() => {
     const fetch = async () => {
       try {
-        const data = await productApi.getAll({ size: 100 });
-        const list = Array.isArray(data) ? data : data?.content || [];
-        setProducts(list);
+        const data = await productApi.getAll();
+        setProducts(Array.isArray(data) ? data : (data?.content || []));
       } catch {
-        setProducts([]);
+        // handled
       } finally {
         setLoading(false);
       }
@@ -39,13 +34,9 @@ const InterestRules = () => {
 
   const loadRules = async (productId) => {
     setSelectedProduct(productId);
-    if (!productId) {
-      setRules([]);
-      return;
-    }
     try {
-      const data = await interestRuleApi.list(productId);
-      setRules(data || []);
+      const data = await productApi.getInterestRules(productId);
+      setRules(Array.isArray(data) ? data : (data?.content || []));
     } catch {
       setRules([]);
     }
@@ -54,42 +45,17 @@ const InterestRules = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      // Backend field name is `Rate` (capital R)
-      const payload = {
-        Rate: parseFloat(formData.Rate),
-        effectiveFrom: formData.effectiveFrom,
-        effectiveTo: formData.effectiveTo || null,
-      };
-      await interestRuleApi.add(selectedProduct, payload);
+      await productApi.addInterestRule(selectedProduct, {
+        ...formData,
+        rate: parseFloat(formData.rate),
+      });
       toast.success('Interest rule added');
       setShowModal(false);
-      setFormData(blank);
-      loadRules(selectedProduct);
-    } catch {
-      // handled
-    }
-  };
-
-  const handleClose = async (e) => {
-    e.preventDefault();
-    try {
-      await interestRuleApi.close(selectedProduct, closingRuleId, {
-        effectiveTo: closeDate,
+      setFormData({
+        rate: '',
+        effectiveFrom: new Date().toISOString().split('T')[0],
+        effectiveTo: '',
       });
-      toast.success('Rule closed');
-      setClosingRuleId(null);
-      setCloseDate('');
-      loadRules(selectedProduct);
-    } catch {
-      // handled
-    }
-  };
-
-  const handleDelete = async (ruleId) => {
-    if (!window.confirm('Delete this rule?')) return;
-    try {
-      await interestRuleApi.delete(selectedProduct, ruleId);
-      toast.success('Rule deleted');
       loadRules(selectedProduct);
     } catch {
       // handled
@@ -115,7 +81,7 @@ const InterestRules = () => {
             <option value="">Select a product</option>
             {products.map((p) => (
               <option key={p.productId} value={p.productId}>
-                #{p.productId} — {p.name}
+                {p.name}
               </option>
             ))}
           </select>
@@ -141,37 +107,15 @@ const InterestRules = () => {
                     <th>Rate (%)</th>
                     <th>Effective From</th>
                     <th>Effective To</th>
-                    <th>Active</th>
-                    <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rules.map((r) => (
                     <tr key={r.ruleId}>
                       <td>#{r.ruleId}</td>
-                      <td><strong>{r.rate ?? r.Rate}%</strong></td>
+                      <td><strong>{r.rate}%</strong></td>
                       <td>{formatDate(r.effectiveFrom)}</td>
                       <td>{r.effectiveTo ? formatDate(r.effectiveTo) : 'Ongoing'}</td>
-                      <td>{r.currentlyActive ? 'Yes' : 'No'}</td>
-                      <td>
-                        {!r.effectiveTo && (
-                          <button
-                            className="btn btn-warning btn-sm"
-                            onClick={() => {
-                              setClosingRuleId(r.ruleId);
-                              setCloseDate(todayIso());
-                            }}
-                          >
-                            Close
-                          </button>
-                        )}{' '}
-                        <button
-                          className="btn btn-danger btn-sm"
-                          onClick={() => handleDelete(r.ruleId)}
-                        >
-                          Delete
-                        </button>
-                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -181,7 +125,11 @@ const InterestRules = () => {
         </div>
       )}
 
-      <Modal isOpen={showModal} onClose={() => setShowModal(false)} title="Add Interest Rule">
+      <Modal
+        isOpen={showModal}
+        onClose={() => setShowModal(false)}
+        title="Add Interest Rule"
+      >
         <form onSubmit={handleSubmit}>
           <div className="form-group">
             <label className="form-label">Rate (%) *</label>
@@ -189,11 +137,9 @@ const InterestRules = () => {
               type="number"
               step="0.01"
               className="form-control"
-              value={formData.Rate}
-              onChange={(e) => setFormData({ ...formData, Rate: e.target.value })}
+              value={formData.rate}
+              onChange={(e) => setFormData({ ...formData, rate: e.target.value })}
               required
-              min="0.01"
-              max="100"
             />
           </div>
           <div className="form-row">
@@ -203,7 +149,9 @@ const InterestRules = () => {
                 type="date"
                 className="form-control"
                 value={formData.effectiveFrom}
-                onChange={(e) => setFormData({ ...formData, effectiveFrom: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, effectiveFrom: e.target.value })
+                }
                 required
               />
             </div>
@@ -213,31 +161,13 @@ const InterestRules = () => {
                 type="date"
                 className="form-control"
                 value={formData.effectiveTo}
-                onChange={(e) => setFormData({ ...formData, effectiveTo: e.target.value })}
+                onChange={(e) =>
+                  setFormData({ ...formData, effectiveTo: e.target.value })
+                }
               />
             </div>
           </div>
           <button type="submit" className="btn btn-primary">Add Rule</button>
-        </form>
-      </Modal>
-
-      <Modal
-        isOpen={!!closingRuleId}
-        onClose={() => setClosingRuleId(null)}
-        title="Close Active Rule"
-      >
-        <form onSubmit={handleClose}>
-          <div className="form-group">
-            <label className="form-label">Effective To *</label>
-            <input
-              type="date"
-              className="form-control"
-              value={closeDate}
-              onChange={(e) => setCloseDate(e.target.value)}
-              required
-            />
-          </div>
-          <button type="submit" className="btn btn-warning">Close Rule</button>
         </form>
       </Modal>
     </div>

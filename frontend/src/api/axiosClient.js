@@ -1,19 +1,37 @@
 import axios from 'axios';
 import { toast } from 'react-toastify';
+import { mockHandler } from './mockHandler';
+
+const USE_MOCK = process.env.REACT_APP_USE_MOCK !== 'false';
 
 const axiosClient = axios.create({
-  baseURL: process.env.REACT_APP_API_BASE_URL || 'http://localhost:8888',
+  baseURL: process.env.REACT_APP_API_BASE_URL || 'http://localhost:8080/api/v1',
   headers: { 'Content-Type': 'application/json' },
-  timeout: 20000,
+  timeout: 15000,
 });
+
+// Mock adapter - intercepts requests and returns mock data instead of hitting network
+if (USE_MOCK) {
+  axiosClient.defaults.adapter = async (config) => {
+    try {
+      const response = await mockHandler(config);
+      return {
+        ...response,
+        config,
+        headers: {},
+        request: {},
+      };
+    } catch (error) {
+      throw error;
+    }
+  };
+  console.log('🟢 LoanCore360 running in MOCK mode (data persists in localStorage)');
+  console.log('   Reset mock DB anytime: window.resetMockDB()');
+}
 
 // Request interceptor - attach JWT token
 axiosClient.interceptors.request.use(
   (config) => {
-    const url = config.url || '';
-    if (url.includes('/auth/login') || url.includes('/auth/register')) {
-      return config;
-    }
     const token = localStorage.getItem('token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -23,59 +41,55 @@ axiosClient.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Response interceptor - unwrap ApiResponse and handle errors globally
+// Response interceptor - unwrap ApiResponse envelope + handle errors globally
+//
+// Most backend services wrap responses as:
+//   { success: boolean, message: string, data: <payload>, timestamp: string }
+// So once axios gives us response.data (the body), we still need to pull `.data`
+// out of the envelope to get the actual payload the UI cares about.
+//
+// We only unwrap when the body actually looks like the envelope — otherwise we
+// return it unchanged, so older endpoints (like identity-service's flat
+// AuthResponse) keep working.
 axiosClient.interceptors.response.use(
   (response) => {
     const body = response.data;
-    if (body && typeof body === 'object' && 'success' in body && 'data' in body) {
+    if (
+      body &&
+      typeof body === 'object' &&
+      'success' in body &&
+      'data' in body &&
+      'timestamp' in body
+    ) {
       return body.data;
     }
     return body;
   },
   (error) => {
-    const status = error.response?.status;
-    const apiBody = error.response?.data;
-    const message = apiBody?.message || apiBody?.error || error.message || 'Something went wrong';
+    const message =
+      error.response?.data?.message || error.message || 'Something went wrong';
 
-    if (status === 401) {
+    // Some calls (e.g. "check if X exists") naturally 404 — caller passes
+    // { silent: true } in the axios config to suppress the global error toast.
+    if (error.config?.silent) {
+      return Promise.reject(error);
+    }
+
+    if (error.response?.status === 401) {
+      // Don't redirect on login/register page errors
       const url = error.config?.url || '';
-      const isAuthEndpoint = url.includes('/auth/login') || url.includes('/auth/register');
-
-      if (!isAuthEndpoint) {
-        const token = localStorage.getItem('token');
-
-        if (!token) {
-          window.location.href = '/login';
-          return Promise.reject(error);
-        }
-
-        try {
-          const payload = JSON.parse(atob(token.split('.')[1]));
-          const isExpired = payload.exp * 1000 < Date.now();
-
-          if (isExpired) {
-            localStorage.removeItem('token');
-            localStorage.removeItem('user');
-            localStorage.removeItem('customerId');
-            toast.error('Session expired. Please login again.');
-            window.location.href = '/login';
-          }
-          // Token valid — backend microservice issue, silent reject
-        } catch {
-          localStorage.removeItem('token');
-          localStorage.removeItem('user');
-          localStorage.removeItem('customerId');
-          window.location.href = '/login';
-        }
+      if (!url.includes('/auth/login') && !url.includes('/auth/register')) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        toast.error('Session expired. Please login again.');
+        window.location.href = '/login';
       } else {
         toast.error(message);
       }
-    } else if (status === 403) {
+    } else if (error.response?.status === 403) {
       toast.error('Access denied');
-    } else if (status >= 500) {
+    } else if (error.response?.status >= 500) {
       toast.error('Server error. Please try again later.');
-    } else if (status === 404) {
-      // 404s are often expected; page-level code can handle
     } else {
       toast.error(message);
     }

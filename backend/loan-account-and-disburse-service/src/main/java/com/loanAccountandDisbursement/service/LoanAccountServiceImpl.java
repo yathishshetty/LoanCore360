@@ -1,9 +1,11 @@
 package com.loanAccountandDisbursement.service;
 
 import com.loanAccountandDisbursement.client.LoanApplicationClient;
+import com.loanAccountandDisbursement.client.LoanServicingClient;
 import com.loanAccountandDisbursement.dto.LoanAccountDTO;
 import com.loanAccountandDisbursement.dto.LoanAppApiResponse;
 import com.loanAccountandDisbursement.dto.LoanAppResponse;
+import com.loanAccountandDisbursement.dto.ScheduleItem;
 import com.loanAccountandDisbursement.entity.LoanAccount;
 import com.loanAccountandDisbursement.enums.LoanStatus;
 import com.loanAccountandDisbursement.exception.ResourceNotFoundException;
@@ -14,7 +16,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.Year;
+import java.util.List;
 
 @Service
 @Slf4j
@@ -22,11 +27,14 @@ public class LoanAccountServiceImpl implements LoanAccountService {
 
     private final LoanAccountRepository loanRepo;
     private final LoanApplicationClient loanApplicationClient;
+    private final LoanServicingClient loanServicingClient;
 
     public LoanAccountServiceImpl(LoanAccountRepository loanRepo,
-                                  LoanApplicationClient loanApplicationClient) {
+                                  LoanApplicationClient loanApplicationClient,
+                                  LoanServicingClient loanServicingClient) {
         this.loanRepo = loanRepo;
         this.loanApplicationClient = loanApplicationClient;
+        this.loanServicingClient = loanServicingClient;
     }
 
     @Override
@@ -57,9 +65,10 @@ public class LoanAccountServiceImpl implements LoanAccountService {
         }
 
         // ── Create loan account ───────────────────────────────────────────────
+        // Loan number is server-generated, NOT client-supplied. We deliberately
+        // ignore dto.getLoanNumber() to prevent collisions and bad formats.
         LoanAccount loan = new LoanAccount();
         loan.setApplicationId(dto.getApplicationId());
-        loan.setLoanNumber(dto.getLoanNumber());
         loan.setSanctionedAmount(dto.getSanctionedAmount());
         loan.setInterestRate(dto.getInterestRate());
         loan.setTenureMonths(dto.getTenureMonths());
@@ -67,19 +76,76 @@ public class LoanAccountServiceImpl implements LoanAccountService {
         loan.setStatus(LoanStatus.ACTIVE);
         loan.setStartDate(LocalDate.now());
 
+        // First save to get the auto-generated loanAccountId, then format the
+        // human-readable loan number from it and save again. Example: LN-2026-000042
         LoanAccount saved = loanRepo.save(loan);
+        saved.setLoanNumber(String.format("LN-%d-%06d", Year.now().getValue(),
+                saved.getLoanAccountId()));
+        saved = loanRepo.save(saved);
 
-        log.info("Loan account {} created for applicationId={}",
-                saved.getLoanAccountId(), dto.getApplicationId());
+        // Populate transient customerName from the application we already fetched
+        saved.setCustomerName(application.getCustomerName());
+
+        log.info("Loan account {} created (loanNumber={}) for applicationId={}",
+                saved.getLoanAccountId(), saved.getLoanNumber(),
+                dto.getApplicationId());
 
         return saved;
     }
 
     @Override
+    public List<LoanAccount> getAllLoans() {
+        List<LoanAccount> loans = loanRepo.findAll();
+        loans.forEach(loan -> {
+            enrichCustomerName(loan);
+            enrichOutstanding(loan);
+        });
+        return loans;
+    }
+
+    @Override
     public LoanAccount getLoanAccount(Long id) {
-        return loanRepo.findById(id)
+        LoanAccount loan = loanRepo.findById(id)
                 .orElseThrow(() ->
                         new ResourceNotFoundException("Loan account not found: " + id));
+        enrichCustomerName(loan);
+        enrichOutstanding(loan);
+        return loan;
+    }
+
+    // Best-effort enrichment — never fail the request if upstream is unavailable.
+    private void enrichCustomerName(LoanAccount loan) {
+        try {
+            LoanAppApiResponse apiResponse =
+                    loanApplicationClient.getApplication(loan.getApplicationId());
+            if (apiResponse != null && apiResponse.getData() != null) {
+                loan.setCustomerName(apiResponse.getData().getCustomerName());
+            }
+        } catch (Exception e) {
+            log.warn("Could not fetch customerName for loanAccountId={} applicationId={}: {}",
+                    loan.getLoanAccountId(), loan.getApplicationId(), e.getMessage());
+        }
+    }
+
+    // Sum DUE + OVERDUE installments → outstanding. Best-effort: defaults to 0
+    // (not null) so the field always serializes for the UI.
+    private void enrichOutstanding(LoanAccount loan) {
+        try {
+            List<ScheduleItem> schedule =
+                    loanServicingClient.getSchedule(loan.getLoanAccountId());
+            BigDecimal outstanding = schedule == null ? BigDecimal.ZERO :
+                    schedule.stream()
+                            .filter(s -> "DUE".equals(s.getStatus())
+                                    || "OVERDUE".equals(s.getStatus()))
+                            .map(ScheduleItem::getTotalDue)
+                            .filter(v -> v != null)
+                            .reduce(BigDecimal.ZERO, BigDecimal::add);
+            loan.setOutstandingAmount(outstanding);
+        } catch (Exception e) {
+            log.warn("Could not fetch outstanding for loanAccountId={}: {}",
+                    loan.getLoanAccountId(), e.getMessage());
+            loan.setOutstandingAmount(BigDecimal.ZERO);
+        }
     }
 
     // ── Private helper — clean separation of Feign logic ─────────────────────

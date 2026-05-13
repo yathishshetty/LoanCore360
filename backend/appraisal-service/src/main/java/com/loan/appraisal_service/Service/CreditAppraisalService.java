@@ -54,37 +54,42 @@ public class CreditAppraisalService {
         return toResponse(appraisal);
     }
 
+    /**
+     * Called by loan-app-mngmt-service after the branch officer submits an application.
+     *
+     * Responsibility: flip the loan application's status from SUBMITTED to UNDER_REVIEW
+     * so the approver sees it in their queue.
+     *
+     * Previously this method also created a placeholder appraisal row with score=0
+     * and remarks="Pending review", but that caused two problems:
+     *   1. The placeholder occupied the unique (applicationId) slot, so the approver's
+     *      subsequent POST /appraisal/submit failed with "Appraisal already exists".
+     *   2. The real score/remarks never got persisted (no PUT endpoint to update).
+     *
+     * Now the real appraisal row is only created when the approver actually submits it.
+     */
     @Transactional
     public AppraisalResponse triggerAppraisal(Long applicationId, Long analystId) {
-        return creditAppraisalRepository.findByApplicationId(applicationId)
-                .map(this::toResponse)
-                .orElseGet(() -> {
-                    CreditAppraisal appraisal = new CreditAppraisal();
-                    appraisal.setApplicationId(applicationId);
-                    appraisal.setAnalystId(analystId != null ? analystId : 0L);
-                    appraisal.setScore(0);
-                    appraisal.setRemarks("Pending review");
-                    appraisal.setAppraisedDate(LocalDate.now());
-                    CreditAppraisal saved = creditAppraisalRepository.save(appraisal);
+        try {
+            String baseUrl = resolveBaseUrl("loancore360-m22");
+            restClient.patch()
+                    .uri(baseUrl + "/api/v1/applications/internal/" + applicationId + "/status")
+                    .header("X-User-Id", "0")
+                    .header("X-Role", "ADMIN")
+                    .header("X-Username", "appraisal-service")
+                    .body(new InternalStatusUpdateRequest("UNDER_REVIEW", "Appraisal initiated"))
+                    .retrieve()
+                    .toBodilessEntity();
+            log.info("Application {} moved to UNDER_REVIEW", applicationId);
+        } catch (Exception e) {
+            log.warn("Failed to move application {} to UNDER_REVIEW: {}",
+                    applicationId, e.getMessage());
+        }
 
-                    try {
-                        String baseUrl = resolveBaseUrl("loancore360-m22");
-                        restClient.patch()
-                                .uri(baseUrl + "/api/v1/applications/internal/" + applicationId + "/status")
-                                .header("X-User-Id", "0")
-                                .header("X-Role", "ADMIN")
-                                .header("X-Username", "appraisal-service")
-                                .body(new InternalStatusUpdateRequest("UNDER_REVIEW", "Appraisal initiated"))
-                                .retrieve()
-                                .toBodilessEntity();
-                        log.info("Application {} moved to UNDER_REVIEW", applicationId);
-                    } catch (Exception e) {
-                        log.warn("Failed to move application {} to UNDER_REVIEW: {}",
-                                applicationId, e.getMessage());
-                    }
-
-                    return toResponse(saved);
-                });
+        // No appraisal row is created here on purpose — that's the approver's job
+        // when they hit POST /appraisal/submit. Return an empty placeholder response
+        // so the trigger caller has a non-null reply.
+        return new AppraisalResponse(null, applicationId, analystId, null, null, null, null);
     }
 
     private AppraisalResponse toResponse(CreditAppraisal appraisal) {

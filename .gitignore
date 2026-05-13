@@ -1,15 +1,44 @@
-# IntelliJ
-.idea/
-*.iml
-
-# Maven
+# ── Maven ──
+HELP.md
 target/
+.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
 
-# Node
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### IntelliJ IDEA ###
+.idea
+.idea/
+*.iws
+*.iml
+*.ipr
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### VS Code ###
+.vscode/
+
+# ── Node ──
 node_modules/
 
-# Environment
-.env
+# ── SQL / app.properties ──
+src/main/resources/application.properties
 
 # ── Secrets / Local Configs ──
 **/application-local.properties
@@ -19,7 +48,10 @@ node_modules/
 **/application-dev.yml
 **/application-prod.yml
 .env
+*.env
 .env.*
+.env.local
+.env.production
 !**/.env.example
 !**/application-example.properties
 **/${project.build.directory}

@@ -1,65 +1,50 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { productApi, interestRuleApi } from '../../api/productApi';
+import { productApi } from '../../api/productApi';
 import { applicationApi } from '../../api/applicationApi';
-import CustomerSetup from '../../components/common/CustomerSetup';
 import { calculateEMI, formatCurrency } from '../../utils/helpers';
-import { PRODUCT_STATUS } from '../../utils/constants';
 import { toast } from 'react-toastify';
 
 const ApplyLoan = () => {
   const navigate = useNavigate();
-  const { customerId } = useAuth();
+  const { user } = useAuth();
   const [products, setProducts] = useState([]);
-  const [currentRate, setCurrentRate] = useState(null);
   const [formData, setFormData] = useState({
     productId: '',
     requestedAmount: '',
     tenureMonths: '',
-    remarks: '',
+    purpose: '',
   });
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     const fetchProducts = async () => {
       try {
-        const data = await productApi.getByStatus(PRODUCT_STATUS.ACTIVE);
-        const list = Array.isArray(data) ? data : data?.content || [];
-        setProducts(list);
+        // Backend returns a Spring Data Page object: { content, totalElements, ... }
+        // (or, on older endpoints, a plain array). Handle both.
+        const data = await productApi.getAll();
+        const list = Array.isArray(data) ? data : (data?.content || []);
+        // Status enum values are uppercase on the backend (ACTIVE/INACTIVE/RETIRED).
+        // Some endpoints return them already filtered; we filter again just in case.
+        setProducts(list.filter((p) => !p.status || p.status === 'ACTIVE'));
       } catch {
-        setProducts([]);
+        // handled by axios interceptor
       }
     };
     fetchProducts();
   }, []);
 
   const selectedProduct = products.find(
-    (p) => Number(p.productId) === Number(formData.productId)
+    (p) => p.productId === parseInt(formData.productId)
   );
 
-  useEffect(() => {
-    const loadRate = async () => {
-      if (!formData.productId) {
-        setCurrentRate(null);
-        return;
-      }
-      try {
-        const rule = await interestRuleApi.current(formData.productId);
-        setCurrentRate(rule?.interestRate ?? null);
-      } catch {
-        setCurrentRate(null);
-      }
-    };
-    loadRate();
-  }, [formData.productId]);
-
   const estimatedEMI =
-    selectedProduct && formData.requestedAmount && formData.tenureMonths && currentRate
+    selectedProduct && formData.requestedAmount && formData.tenureMonths
       ? calculateEMI(
           parseFloat(formData.requestedAmount),
-          parseFloat(currentRate),
-          parseInt(formData.tenureMonths, 10)
+          selectedProduct.interestRate || 10,
+          parseInt(formData.tenureMonths)
         )
       : 0;
 
@@ -69,45 +54,46 @@ const ApplyLoan = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!customerId) {
-      toast.error('Please complete your customer profile first');
-      return;
-    }
     setSubmitting(true);
     try {
+      // TODO[design]: customerId here should come from a lookup of
+      //   GET /api/v1/customers?userId=<logged-in user's userId>
+      // The backend doesn't expose that filter yet, so for the local
+      // demo we use the seed customer (customerId=1 from seed-data.sql).
+      // Replace this once the customer-by-userId endpoint exists.
+      const customerId = 1;
+
+      // Backend LoanApplicationRequest is a Java record — only these fields are accepted:
+      //   { customerId, productId, requestedAmount, tenureMonths, remarks }
+      // 'purpose' from the form maps to 'remarks'.
       await applicationApi.create({
         customerId,
-        productId: parseInt(formData.productId, 10),
+        productId: parseInt(formData.productId),
         requestedAmount: parseFloat(formData.requestedAmount),
-        tenureMonths: parseInt(formData.tenureMonths, 10),
-        remarks: formData.remarks,
+        tenureMonths: parseInt(formData.tenureMonths),
+        remarks: formData.purpose,
       });
-      toast.success('Loan application created (Draft)');
+      toast.success(
+        'Draft saved. A branch officer will reach out to collect documents ' +
+        'and formally submit your application.'
+      );
       navigate('/customer/applications');
     } catch {
-      // handled
+      // handled by axios interceptor
     } finally {
       setSubmitting(false);
     }
   };
-
-  if (!customerId) {
-    return (
-      <div>
-        <div className="page-header">
-          <h1 className="page-title">Apply for a Loan</h1>
-        </div>
-        <CustomerSetup />
-      </div>
-    );
-  }
 
   return (
     <div>
       <div className="page-header">
         <div>
           <h1 className="page-title">Apply for a Loan</h1>
-          <p className="page-subtitle">Fill in the details to submit your application</p>
+          <p className="page-subtitle">
+            Tell us what you need. A branch officer will then contact you to
+            collect KYC documents and finalize your application.
+          </p>
         </div>
       </div>
 
@@ -125,7 +111,7 @@ const ApplyLoan = () => {
               <option value="">Select a loan product</option>
               {products.map((p) => (
                 <option key={p.productId} value={p.productId}>
-                  {p.name} ({p.category}) — {formatCurrency(p.minAmount)} to {formatCurrency(p.maxAmount)}
+                  {p.name} ({p.category}) - {formatCurrency(p.minAmount)} to {formatCurrency(p.maxAmount)}
                 </option>
               ))}
             </select>
@@ -143,10 +129,8 @@ const ApplyLoan = () => {
             >
               <strong>Product Details:</strong>
               <div style={{ marginTop: 8 }}>
-                Tenure: <strong>{selectedProduct.minTenure}–{selectedProduct.maxTenure} months</strong>
-                {currentRate != null && (
-                  <> | Current Rate: <strong>{currentRate}% p.a.</strong></>
-                )}
+                Interest Method: <strong>{selectedProduct.interestMethod}</strong> |{' '}
+                Tenure: <strong>{selectedProduct.minTenure} - {selectedProduct.maxTenure} months</strong>
               </div>
             </div>
           )}
@@ -160,7 +144,7 @@ const ApplyLoan = () => {
                 className="form-control"
                 value={formData.requestedAmount}
                 onChange={handleChange}
-                min={selectedProduct?.minAmount || 1000}
+                min={selectedProduct?.minAmount}
                 max={selectedProduct?.maxAmount}
                 required
               />
@@ -173,20 +157,20 @@ const ApplyLoan = () => {
                 className="form-control"
                 value={formData.tenureMonths}
                 onChange={handleChange}
-                min={selectedProduct?.minTenure || 1}
-                max={selectedProduct?.maxTenure || 360}
+                min={selectedProduct?.minTenure}
+                max={selectedProduct?.maxTenure}
                 required
               />
             </div>
           </div>
 
           <div className="form-group">
-            <label className="form-label">Remarks</label>
+            <label className="form-label">Purpose</label>
             <textarea
-              name="remarks"
+              name="purpose"
               className="form-control"
               rows="3"
-              value={formData.remarks}
+              value={formData.purpose}
               onChange={handleChange}
               placeholder="Describe the purpose of the loan..."
             />
@@ -214,7 +198,7 @@ const ApplyLoan = () => {
 
           <div className="flex gap-2">
             <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? 'Submitting...' : 'Create Draft Application'}
+              {submitting ? 'Saving...' : 'Save Draft Application'}
             </button>
             <button
               type="button"

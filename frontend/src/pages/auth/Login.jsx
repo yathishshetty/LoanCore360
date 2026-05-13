@@ -18,9 +18,9 @@ const Login = () => {
     e.preventDefault();
     setLoading(true);
     try {
-      const u = await login(formData);
-      navigate(ROLE_HOMEPAGE[u.role] || '/');
-    } catch {
+      const user = await login(formData);
+      navigate(ROLE_HOMEPAGE[user.role] || '/');
+    } catch (err) {
       // toast handled by interceptor
     } finally {
       setLoading(false);
@@ -50,7 +50,9 @@ const Login = () => {
       <div className="auth-right">
         <div className="auth-form-wrapper">
           <h2>Welcome Back</h2>
-          <p className="text-muted mb-4">Sign in to access your dashboard</p>
+          <p className="text-muted mb-4">
+            Sign in to access your dashboard
+          </p>
           <form onSubmit={handleSubmit}>
             <div className="form-group">
               <label className="form-label">Username</label>
@@ -61,8 +63,8 @@ const Login = () => {
                 value={formData.username}
                 onChange={handleChange}
                 required
-                autoComplete="username"
                 placeholder="your-username"
+                autoComplete="username"
               />
             </div>
             <div className="form-group">
@@ -74,8 +76,8 @@ const Login = () => {
                 value={formData.password}
                 onChange={handleChange}
                 required
-                autoComplete="current-password"
                 placeholder="••••••••"
+                autoComplete="current-password"
               />
             </div>
             <button

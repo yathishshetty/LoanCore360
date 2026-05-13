@@ -13,6 +13,8 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.crypto.SecretKey;
 import java.io.IOException;
@@ -21,6 +23,8 @@ import java.util.List;
 
 @Component
 public class GatewayHeaderFilter extends OncePerRequestFilter {
+
+    private static final Logger log = LoggerFactory.getLogger(GatewayHeaderFilter.class);
 
     @Value("${jwt.secret}")
     private String secret;
@@ -34,6 +38,11 @@ public class GatewayHeaderFilter extends OncePerRequestFilter {
         String userId   = request.getHeader("X-User-Id");
         String role     = request.getHeader("X-Role");
         String username = request.getHeader("X-Username");
+        String authHdr  = request.getHeader("Authorization");
+
+        log.info("[FILTER-DIAG] uri={} method={} hasAuth={} hasXRole={}",
+                request.getRequestURI(), request.getMethod(),
+                authHdr != null, role != null);
 
         if (userId != null && role != null) {
             // ── Gateway path ──────────────────────────────────────────────
@@ -76,8 +85,12 @@ public class GatewayHeaderFilter extends OncePerRequestFilter {
                     request.setAttribute("role", parsedRole);
                     request.setAttribute("username", parsedUsername);
 
+                    log.info("[FILTER-DIAG] JWT parsed OK: role={} user={}",
+                            parsedRole, parsedUsername);
+
                 } catch (Exception e) {
-                    // Invalid token — let Spring Security handle it
+                    log.error("[FILTER-DIAG] JWT parse FAILED: {} - {}",
+                            e.getClass().getSimpleName(), e.getMessage());
                 }
             }
         }

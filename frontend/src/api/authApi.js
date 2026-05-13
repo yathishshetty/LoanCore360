@@ -1,12 +1,33 @@
 import axiosClient from './axiosClient';
-import { SERVICE } from '../utils/constants';
 
-const BASE = SERVICE.IDENTITY;
-
+// Backend: identity-service (routes through gateway: /auth/**)
+// Supported on backend: /auth/login, /auth/register
+// NOT implemented on backend: /auth/logout, /auth/me, /auth/change-password
+//   → these are stubbed client-side; remove the JWT from localStorage on logout.
+//
+// Note on role assignment:
+//   The backend currently accepts any role on /auth/register, so the UI restricts
+//   self-registration to CUSTOMER as a UX convention only. Staff users (BRANCH_OFFICER,
+//   APPROVER, OPERATIONS, COLLECTIONS, ADMIN) are seeded directly in MySQL — see the
+//   identity_db.users INSERT we ran. There is intentionally no adminRegister() here
+//   because the corresponding backend endpoint does not exist.
 export const authApi = {
-  // POST /identity-service/auth/login → { token, username, role }
-  login: (credentials) => axiosClient.post(`${BASE}/auth/login`, credentials),
+  login: (credentials) => axiosClient.post('/auth/login', credentials),
 
-  // POST /identity-service/auth/register → { userId, username, email, role }
-  register: (data) => axiosClient.post(`${BASE}/auth/register`, data),
+  // Public self-registration. UI sends role=CUSTOMER; backend trusts it.
+  register: (data) => axiosClient.post('/auth/register', data),
+
+  // TODO[backend]: identity-service has no /auth/logout endpoint.
+  // Client-side stub: just clear the token. Returns a resolved promise so callers don't break.
+  logout: () => {
+    localStorage.removeItem('token');
+    return Promise.resolve({ data: { ok: true } });
+  },
+
+  // TODO[backend]: no /auth/me endpoint. Decode the JWT client-side instead, or add it server-side.
+  getProfile: () => Promise.resolve({ data: null }),
+
+  // TODO[backend]: no /auth/change-password endpoint.
+  changePassword: () =>
+    Promise.reject(new Error('Change password is not implemented on the backend yet.')),
 };

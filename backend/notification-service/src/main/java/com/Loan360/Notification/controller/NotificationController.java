@@ -1,4 +1,4 @@
-package com.Loan360.Notification.Controller;
+package com.Loan360.Notification.controller;
 
 import com.Loan360.Notification.dto.NotificationRequest;
 import com.Loan360.Notification.dto.NotificationResponse;
