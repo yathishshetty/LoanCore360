@@ -1,25 +1,26 @@
 import axiosClient from './axiosClient';
+import { SERVICE } from '../utils/constants';
 
-// Backend: product-service (gateway: /api/v1/loan-products/**)
-// Controllers: LoanProductController, InterestRuleController, ChargeRuleController
+// Backend: product-service. Gateway uses discovery locator → prefix with
+// SERVICE.PRODUCT (= /product-service).
+const BASE = `${SERVICE.PRODUCT}/api/v1/loan-products`;
+
 export const productApi = {
-  getAll: (params) => axiosClient.get('/api/v1/loan-products', { params }),
-  getById: (id) => axiosClient.get(`/api/v1/loan-products/${id}`),
-  create: (data) => axiosClient.post('/api/v1/loan-products', data),
-  update: (id, data) => axiosClient.put(`/api/v1/loan-products/${id}`, data),
-  delete: (id) => axiosClient.delete(`/api/v1/loan-products/${id}`),
+  getAll: (params) => axiosClient.get(BASE, { params }),
+  getById: (id) => axiosClient.get(`${BASE}/${id}`),
+  create: (data) => axiosClient.post(BASE, data),
+  update: (id, data) => axiosClient.put(`${BASE}/${id}`, data),
+  delete: (id) => axiosClient.delete(`${BASE}/${id}`),
 
-  // Interest rules — nested under loan-products
   getInterestRules: (productId) =>
-    axiosClient.get(`/api/v1/loan-products/${productId}/interest-rules`),
+    axiosClient.get(`${BASE}/${productId}/interest-rules`),
   addInterestRule: (productId, data) =>
-    axiosClient.post(`/api/v1/loan-products/${productId}/interest-rules`, data),
+    axiosClient.post(`${BASE}/${productId}/interest-rules`, data),
 
-  // Charge rules — nested under loan-products
   getChargeRules: (productId) =>
-    axiosClient.get(`/api/v1/loan-products/${productId}/charge-rules`),
+    axiosClient.get(`${BASE}/${productId}/charge-rules`),
   addChargeRule: (productId, data) =>
-    axiosClient.post(`/api/v1/loan-products/${productId}/charge-rules`, data),
+    axiosClient.post(`${BASE}/${productId}/charge-rules`, data),
 };
 
 // Alias for components that import { interestRuleApi } directly.

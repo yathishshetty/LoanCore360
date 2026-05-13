@@ -1,35 +1,31 @@
 import axiosClient from './axiosClient';
+import { SERVICE } from '../utils/constants';
 
-// Backend: loan-account-and-disburse-service (gateway: /loanaccount/**, /disbursement/**)
-// Controllers: LoanAccountController, DisbursementController
-// Notes:
-//   - Backend has no /loanaccount root GET or /loanaccount/customer/{id} listing endpoint.
-//     Those are commented as TODO until the backend exposes them.
+// Backend: loan-account-and-disburse-service. Gateway uses discovery locator →
+// prefix with SERVICE.LOAN_ACCOUNT (= /loanaccountanddisbursement, the
+// lowercased eureka id).
+const LA = `${SERVICE.LOAN_ACCOUNT}/loanaccount`;
+const DB = `${SERVICE.LOAN_ACCOUNT}/disbursement`;
+
 export const loanAccountApi = {
-  // Backend GET /loanaccount returns a flat List<LoanAccount>.
-  getAll: () => axiosClient.get('/loanaccount'),
+  getAll: () => axiosClient.get(LA),
+  getById: (id) => axiosClient.get(`${LA}/${id}`),
 
-  getById: (id) => axiosClient.get(`/loanaccount/${id}`),
-
-  // TODO[backend]: no GET /loanaccount/customer/{customerId}. Would need a new endpoint.
+  // TODO[backend]: no GET /loanaccount/customer/{customerId}.
   getByCustomer: () =>
     Promise.reject(
       new Error('GET /loanaccount/customer/{customerId} not implemented on backend yet.')
     ),
 
-  // Backend: POST /loanaccount/create
-  create: (data) => axiosClient.post('/loanaccount/create', data),
+  create: (data) => axiosClient.post(`${LA}/create`, data),
 
-  // Backend: close is internal-only at POST /disbursement/internal/{loanAccountId}/close.
-  // Exposing it through the gateway is risky; using the internal path here since gateway routes
-  // /disbursement/** to the service.
-  close: (id) => axiosClient.post(`/disbursement/internal/${id}/close`),
+  // Internal close — gateway routes through to /disbursement/internal/**.
+  close: (id) => axiosClient.post(`${DB}/internal/${id}/close`),
 
-  // Disbursement — backend: POST /disbursement/disburse (loanAccountId in body)
   disburse: (loanAccountId, data) =>
-    axiosClient.post('/disbursement/disburse', { loanAccountId, ...data }),
+    axiosClient.post(`${DB}/disburse`, { loanAccountId, ...data }),
 
-  // TODO[backend]: no GET /disbursement/{loanAccountId} listing endpoint.
+  // TODO[backend]: no GET disbursement listing endpoint.
   getDisbursements: () =>
     Promise.reject(
       new Error('GET disbursements list not implemented on backend yet.')
