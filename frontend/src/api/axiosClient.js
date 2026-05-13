@@ -41,12 +41,39 @@ axiosClient.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Response interceptor - handle errors globally
+// Response interceptor - unwrap ApiResponse envelope + handle errors globally
+//
+// Most backend services wrap responses as:
+//   { success: boolean, message: string, data: <payload>, timestamp: string }
+// So once axios gives us response.data (the body), we still need to pull `.data`
+// out of the envelope to get the actual payload the UI cares about.
+//
+// We only unwrap when the body actually looks like the envelope — otherwise we
+// return it unchanged, so older endpoints (like identity-service's flat
+// AuthResponse) keep working.
 axiosClient.interceptors.response.use(
-  (response) => response.data,
+  (response) => {
+    const body = response.data;
+    if (
+      body &&
+      typeof body === 'object' &&
+      'success' in body &&
+      'data' in body &&
+      'timestamp' in body
+    ) {
+      return body.data;
+    }
+    return body;
+  },
   (error) => {
     const message =
       error.response?.data?.message || error.message || 'Something went wrong';
+
+    // Some calls (e.g. "check if X exists") naturally 404 — caller passes
+    // { silent: true } in the axios config to suppress the global error toast.
+    if (error.config?.silent) {
+      return Promise.reject(error);
+    }
 
     if (error.response?.status === 401) {
       // Don't redirect on login/register page errors

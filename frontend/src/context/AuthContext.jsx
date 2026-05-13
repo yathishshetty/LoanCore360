@@ -20,15 +20,32 @@ export const AuthProvider = ({ children }) => {
     setLoading(false);
   }, []);
 
+  // Decode the JWT payload (no signature check — server already did that).
+  // We only need this so the UI can show userId / role without an extra round-trip.
+  const decodeJwt = (token) => {
+    try {
+      const payload = token.split('.')[1];
+      const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
+      return JSON.parse(json);
+    } catch {
+      return {};
+    }
+  };
+
   const login = async (credentials) => {
     try {
       // Backend (identity-service AuthResponse) returns a FLAT shape:
       //   { token, username, role }
-      // We reshape it into the { token, user: {...} } form the UI expects.
+      // We reshape it into the { token, user: {...} } form the UI expects,
+      // and pull userId out of the JWT claims (since the response body
+      // doesn't include it).
       const data = await authApi.login(credentials);
+      const claims = decodeJwt(data.token);
       const userObj = {
+        userId: claims.userId,
+        id: claims.userId,           // alias — some components read .id
         username: data.username,
-        name: data.username,       // backend doesn't return a separate display name yet
+        name: data.username,         // backend has no separate display name yet
         role: data.role,
       };
       localStorage.setItem('token', data.token);

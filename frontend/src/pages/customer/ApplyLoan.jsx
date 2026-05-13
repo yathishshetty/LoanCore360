@@ -21,10 +21,15 @@ const ApplyLoan = () => {
   useEffect(() => {
     const fetchProducts = async () => {
       try {
-        const data = await productApi.getAll({ status: 'Active' });
-        setProducts(data || []);
+        // Backend returns a Spring Data Page object: { content, totalElements, ... }
+        // (or, on older endpoints, a plain array). Handle both.
+        const data = await productApi.getAll();
+        const list = Array.isArray(data) ? data : (data?.content || []);
+        // Status enum values are uppercase on the backend (ACTIVE/INACTIVE/RETIRED).
+        // Some endpoints return them already filtered; we filter again just in case.
+        setProducts(list.filter((p) => !p.status || p.status === 'ACTIVE'));
       } catch {
-        // handled
+        // handled by axios interceptor
       }
     };
     fetchProducts();
@@ -51,17 +56,30 @@ const ApplyLoan = () => {
     e.preventDefault();
     setSubmitting(true);
     try {
+      // TODO[design]: customerId here should come from a lookup of
+      //   GET /api/v1/customers?userId=<logged-in user's userId>
+      // The backend doesn't expose that filter yet, so for the local
+      // demo we use the seed customer (customerId=1 from seed-data.sql).
+      // Replace this once the customer-by-userId endpoint exists.
+      const customerId = 1;
+
+      // Backend LoanApplicationRequest is a Java record — only these fields are accepted:
+      //   { customerId, productId, requestedAmount, tenureMonths, remarks }
+      // 'purpose' from the form maps to 'remarks'.
       await applicationApi.create({
-        ...formData,
-        customerId: user.id,
+        customerId,
         productId: parseInt(formData.productId),
         requestedAmount: parseFloat(formData.requestedAmount),
         tenureMonths: parseInt(formData.tenureMonths),
+        remarks: formData.purpose,
       });
-      toast.success('Loan application submitted successfully!');
+      toast.success(
+        'Draft saved. A branch officer will reach out to collect documents ' +
+        'and formally submit your application.'
+      );
       navigate('/customer/applications');
     } catch {
-      // handled
+      // handled by axios interceptor
     } finally {
       setSubmitting(false);
     }
@@ -72,7 +90,10 @@ const ApplyLoan = () => {
       <div className="page-header">
         <div>
           <h1 className="page-title">Apply for a Loan</h1>
-          <p className="page-subtitle">Fill in the details to submit your application</p>
+          <p className="page-subtitle">
+            Tell us what you need. A branch officer will then contact you to
+            collect KYC documents and finalize your application.
+          </p>
         </div>
       </div>
 
@@ -177,7 +198,7 @@ const ApplyLoan = () => {
 
           <div className="flex gap-2">
             <button type="submit" className="btn btn-primary" disabled={submitting}>
-              {submitting ? 'Submitting...' : 'Submit Application'}
+              {submitting ? 'Saving...' : 'Save Draft Application'}
             </button>
             <button
               type="button"

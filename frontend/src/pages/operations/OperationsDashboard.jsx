@@ -33,12 +33,16 @@ const OperationsDashboard = () => {
 
   if (loading) return <Loader />;
 
-  const totalDisbursed = loans.reduce(
-    (sum, l) => sum + (l.sanctionedAmount || 0),
+  // Backend LoanStatus enum is ACTIVE / CLOSED / NPA (uppercase).
+  // "Total Disbursed" here is approximated as sanctioned amount of ACTIVE loans —
+  // until the disbursement table is queried, we don't have a real disbursed total.
+  // Label says "Total Sanctioned" to reflect what we're actually showing.
+  const activeLoans = loans.filter((l) => l.status === 'ACTIVE').length;
+  const npaLoans = loans.filter((l) => l.status === 'NPA').length;
+  const totalSanctioned = loans.reduce(
+    (sum, l) => sum + (parseFloat(l.sanctionedAmount) || 0),
     0
   );
-  const activeLoans = loans.filter((l) => l.status === 'Active').length;
-  const npaLoans = loans.filter((l) => l.status === 'NPA').length;
 
   return (
     <div>
@@ -53,8 +57,8 @@ const OperationsDashboard = () => {
         <StatCard label="Total Loan Accounts" value={loans.length} icon="💼" />
         <StatCard label="Active Loans" value={activeLoans} icon="✅" type="success" />
         <StatCard
-          label="Total Disbursed"
-          value={formatCurrency(totalDisbursed)}
+          label="Total Sanctioned"
+          value={formatCurrency(totalSanctioned)}
           icon="💸"
         />
         <StatCard label="NPA Accounts" value={npaLoans} icon="⚠️" type="danger" />

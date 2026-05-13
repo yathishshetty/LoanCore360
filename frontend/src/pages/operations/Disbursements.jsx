@@ -17,10 +17,13 @@ const Disbursements = () => {
 
   const fetch = async () => {
     try {
-      const data = await loanAccountApi.getAll({ status: 'Active' });
-      setLoans(data || []);
+      // Backend doesn't filter by query param; pull all and filter client-side.
+      // Status is UPPERCASE on the backend (ACTIVE/CLOSED/NPA).
+      const data = await loanAccountApi.getAll();
+      const list = Array.isArray(data) ? data : (data?.content || []);
+      setLoans(list.filter((l) => l.status === 'ACTIVE'));
     } catch {
-      // handled
+      // handled by axios interceptor
     } finally {
       setLoading(false);
     }
@@ -88,29 +91,42 @@ const Disbursements = () => {
                 </tr>
               </thead>
               <tbody>
-                {loans.map((l) => (
-                  <tr key={l.loanAccountId}>
-                    <td><strong>{l.loanNumber}</strong></td>
-                    <td>{l.customerName || '-'}</td>
-                    <td>{formatCurrency(l.sanctionedAmount)}</td>
-                    <td>{formatCurrency(l.disbursedAmount || 0)}</td>
-                    <td><Badge status={l.status} /></td>
-                    <td>
-                      <button
-                        className="btn btn-primary btn-sm"
-                        onClick={() => openDisburse(l)}
-                      >
-                        Disburse
-                      </button>{' '}
-                      <button
-                        className="btn btn-outline btn-sm"
-                        onClick={() => viewDisbursements(l)}
-                      >
-                        History
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {loans.map((l) => {
+                  // Heuristic: backend blocks a second disbursement once one is POSTED,
+                  // so for an ACTIVE loan we can assume the full sanctioned amount has
+                  // been disbursed. Until the backend exposes GET /disbursement/loan/{id},
+                  // this is the best we can show.
+                  const disbursed = l.status === 'ACTIVE' ? (l.sanctionedAmount || 0) : 0;
+                  return (
+                    <tr key={l.loanAccountId}>
+                      <td><strong>{l.loanNumber}</strong></td>
+                      <td>{l.customerName || '-'}</td>
+                      <td>{formatCurrency(l.sanctionedAmount)}</td>
+                      <td>{formatCurrency(disbursed)}</td>
+                      <td><Badge status={l.status} /></td>
+                      <td>
+                        <button
+                          className="btn btn-primary btn-sm"
+                          onClick={() => openDisburse(l)}
+                          disabled={disbursed >= (l.sanctionedAmount || 0)}
+                          title={
+                            disbursed >= (l.sanctionedAmount || 0)
+                              ? 'Already disbursed'
+                              : 'Disburse this loan'
+                          }
+                        >
+                          Disburse
+                        </button>{' '}
+                        <button
+                          className="btn btn-outline btn-sm"
+                          onClick={() => viewDisbursements(l)}
+                        >
+                          History
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -18,9 +18,10 @@ export const collectionsApi = {
   getDelinquencyByLoan: (loanAccountId) =>
     axiosClient.get(`/api/collections/history/${loanAccountId}`),
 
-  // Same source — overdue report acts as the "all overdue accounts" list
+  // Backend: GET /api/collections/overdue → List<DelinquencyResponseDTO>
+  // Fields: loanId, dpd, currentBucket, accountStatus
   getOverdueAccounts: () =>
-    axiosClient.get('/api/collections/internal/analytics/overdue-report'),
+    axiosClient.get('/api/collections/overdue'),
 
   // Backend: POST /api/collections/actions  (loanAccountId in body)
   recordAction: (loanAccountId, data) =>

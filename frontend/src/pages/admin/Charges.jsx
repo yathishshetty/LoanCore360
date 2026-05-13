@@ -22,7 +22,7 @@ const Charges = () => {
     const fetch = async () => {
       try {
         const data = await productApi.getAll();
-        setProducts(data || []);
+        setProducts(Array.isArray(data) ? data : (data?.content || []));
       } catch {
         // handled
       } finally {
@@ -36,7 +36,7 @@ const Charges = () => {
     setSelectedProduct(productId);
     try {
       const data = await productApi.getChargeRules(productId);
-      setCharges(data || []);
+      setCharges(Array.isArray(data) ? data : (data?.content || []));
     } catch {
       setCharges([]);
     }

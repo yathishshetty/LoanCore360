@@ -22,7 +22,7 @@ const InterestRules = () => {
     const fetch = async () => {
       try {
         const data = await productApi.getAll();
-        setProducts(data || []);
+        setProducts(Array.isArray(data) ? data : (data?.content || []));
       } catch {
         // handled
       } finally {
@@ -36,7 +36,7 @@ const InterestRules = () => {
     setSelectedProduct(productId);
     try {
       const data = await productApi.getInterestRules(productId);
-      setRules(data || []);
+      setRules(Array.isArray(data) ? data : (data?.content || []));
     } catch {
       setRules([]);
     }

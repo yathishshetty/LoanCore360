@@ -12,7 +12,7 @@ const Buckets = () => {
     const fetch = async () => {
       try {
         const data = await collectionsApi.getOverdueAccounts();
-        setAccounts(data || []);
+        setAccounts(Array.isArray(data) ? data : (data?.content || data?.accounts || []));
       } catch {
         // handled
       } finally {
@@ -25,7 +25,7 @@ const Buckets = () => {
   if (loading) return <Loader />;
 
   const summary = DELINQUENCY_BUCKETS.map((bucket) => {
-    const items = accounts.filter((a) => a.bucket === bucket);
+    const items = accounts.filter((a) => a.currentBucket === bucket);
     return {
       bucket,
       count: items.length,

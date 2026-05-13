@@ -7,6 +7,8 @@ import com.loanAccountandDisbursement.entity.LoanAccount;
 import com.loanAccountandDisbursement.service.LoanAccountService;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
 @RequestMapping("/loanaccount")
 public class LoanAccountController {
@@ -23,6 +25,12 @@ public class LoanAccountController {
     public LoanAccount createLoan(@RequestBody LoanAccountDTO dto) {
 
         return service.createLoanAccount(dto);
+    }
+
+    // List all loan accounts — used by the Operations dashboard and Loan Accounts page.
+    @GetMapping
+    public List<LoanAccount> getAllLoans() {
+        return service.getAllLoans();
     }
 
     @GetMapping("/{id}")

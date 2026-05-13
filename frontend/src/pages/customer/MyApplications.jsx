@@ -14,15 +14,22 @@ const MyApplications = () => {
   useEffect(() => {
     const fetch = async () => {
       try {
-        const data = await applicationApi.getByCustomer(user.id);
-        setApplications(data || []);
+        // TODO[design]: ideally resolve customerId from logged-in user.userId via
+        // GET /api/v1/customers?userId=... once the backend exposes that filter.
+        // For now, the local demo uses the seed customer (customerId=1).
+        const customerId = 1;
+        const data = await applicationApi.getByCustomer(customerId);
+        // Backend can return a plain array (List<>) or a Page<> wrapper depending on
+        // the endpoint. Handle both safely.
+        const list = Array.isArray(data) ? data : (data?.content || []);
+        setApplications(list);
       } catch {
-        // handled
+        // handled by axios interceptor
       } finally {
         setLoading(false);
       }
     };
-    if (user?.id) fetch();
+    fetch();
   }, [user]);
 
   if (loading) return <Loader />;
@@ -32,7 +39,11 @@ const MyApplications = () => {
       <div className="page-header">
         <div>
           <h1 className="page-title">My Applications</h1>
-          <p className="page-subtitle">Track all your loan applications</p>
+          <p className="page-subtitle">
+            Track all your loan applications. New requests stay in{' '}
+            <strong>Draft</strong> until a branch officer reviews them and
+            collects your KYC documents — that's normal.
+          </p>
         </div>
       </div>
 

@@ -21,7 +21,7 @@ const OverdueAccounts = () => {
   const fetch = async () => {
     try {
       const data = await collectionsApi.getOverdueAccounts();
-      setAccounts(data || []);
+      setAccounts(Array.isArray(data) ? data : (data?.content || data?.accounts || []));
     } catch {
       // handled
     } finally {
@@ -36,7 +36,7 @@ const OverdueAccounts = () => {
   const handleAction = async (e) => {
     e.preventDefault();
     try {
-      await collectionsApi.recordAction(selected.loanAccountId, {
+      await collectionsApi.recordAction(selected.loanId, {
         ...formData,
         actionDate: new Date().toISOString(),
       });
@@ -52,7 +52,7 @@ const OverdueAccounts = () => {
   if (loading) return <Loader />;
 
   const filtered = bucketFilter
-    ? accounts.filter((a) => a.bucket === bucketFilter)
+    ? accounts.filter((a) => a.currentBucket === bucketFilter)
     : accounts;
 
   return (
@@ -95,18 +95,18 @@ const OverdueAccounts = () => {
               </thead>
               <tbody>
                 {filtered.map((a) => (
-                  <tr key={a.delinquencyId}>
-                    <td><strong>{a.loanNumber}</strong></td>
+                  <tr key={a.loanId}>
+                    <td><strong>LN-{a.loanId}</strong></td>
                     <td>{a.customerName || '-'}</td>
-                    <td>{a.daysPastDue}</td>
+                    <td>{a.dpd}</td>
                     <td>
                       <Badge
-                        status={a.bucket === '90+' ? 'NPA' : 'Overdue'}
-                        label={a.bucket}
+                        status={a.currentBucket === '90+' ? 'NPA' : 'Overdue'}
+                        label={a.currentBucket}
                       />
                     </td>
-                    <td>{formatCurrency(a.overdueAmount)}</td>
-                    <td>{a.phone || '-'}</td>
+                    <td>{formatCurrency(a.overdueAmount || 0)}</td>
+                    <td>-</td>
                     <td>
                       <button
                         className="btn btn-primary btn-sm"
@@ -129,7 +129,7 @@ const OverdueAccounts = () => {
       <Modal
         isOpen={showAction}
         onClose={() => setShowAction(false)}
-        title={`Record Collection Action - ${selected?.loanNumber}`}
+        title={`Record Collection Action - LN-${selected?.loanId}`}
       >
         <form onSubmit={handleAction}>
           <div className="form-group">

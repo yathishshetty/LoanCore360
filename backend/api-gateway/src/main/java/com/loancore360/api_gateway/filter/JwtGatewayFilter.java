@@ -27,8 +27,12 @@ public class JwtGatewayFilter implements GlobalFilter, Ordered {
     @Value("${jwt.secret}")
     private String secret;
 
-    // ✅ These paths bypass JWT validation entirely
+    // ✅ These paths bypass JWT validation entirely.
+    // Bare paths match the explicit gateway routes (e.g. /auth/**); the
+    // /identity-service/* variants match Eureka discovery-locator URLs.
     private static final List<String> PUBLIC_PATHS = List.of(
+            "/auth/login",
+            "/auth/register",
             "/identity-service/auth/login",
             "/identity-service/auth/register"
     );

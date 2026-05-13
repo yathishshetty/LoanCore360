@@ -4,6 +4,12 @@ import axiosClient from './axiosClient';
 // Controller: LoanApplicationController, LoanDocumentController
 export const applicationApi = {
   getAll: (params) => axiosClient.get('/api/v1/applications', { params }),
+
+  // Backend exposes filtering by status as a path variable (not a query param)
+  // and expects the UPPERCASE enum name: DRAFT / SUBMITTED / UNDER_REVIEW / APPROVED / REJECTED.
+  getByStatus: (status) =>
+    axiosClient.get(`/api/v1/applications/status/${String(status).toUpperCase()}`),
+
   getById: (id) => axiosClient.get(`/api/v1/applications/${id}`),
   getByCustomer: (customerId) =>
     axiosClient.get(`/api/v1/applications/customer/${customerId}`),
@@ -17,7 +23,9 @@ export const applicationApi = {
     axiosClient.post(`/api/v1/applications/${id}/documents`, formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
     }),
-  getDocuments: (id) => axiosClient.get(`/api/v1/applications/${id}/documents`),
+  // silent: true — an application with no documents shouldn't pop an error toast.
+  getDocuments: (id) =>
+    axiosClient.get(`/api/v1/applications/${id}/documents`, { silent: true }),
 
   // Backend signature: PATCH /api/v1/applications/{applicationId}/documents/{documentId}/verify
   // The old mock used a flat /documents/{docId}/verify; we now need both ids.

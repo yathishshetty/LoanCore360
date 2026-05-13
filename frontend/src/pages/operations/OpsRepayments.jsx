@@ -17,8 +17,8 @@ const OpsRepayments = () => {
   const [showRepay, setShowRepay] = useState(false);
   const [formData, setFormData] = useState({
     amount: '',
-    mode: 'Cash',
-    component: 'Principal',
+    mode: 'CASH',
+    component: 'PRINCIPAL',
   });
 
   useEffect(() => {
@@ -71,7 +71,7 @@ const OpsRepayments = () => {
       });
       toast.success('Repayment recorded');
       setShowRepay(false);
-      setFormData({ amount: '', mode: 'Cash', component: 'Principal' });
+      setFormData({ amount: '', mode: 'CASH', component: 'PRINCIPAL' });
       loadDetails(selected);
     } catch {
       // handled
@@ -236,9 +236,9 @@ const OpsRepayments = () => {
                   setFormData({ ...formData, component: e.target.value })
                 }
               >
-                <option value="Principal">Principal</option>
-                <option value="Interest">Interest</option>
-                <option value="Charges">Charges</option>
+                <option value="PRINCIPAL">Principal</option>
+                <option value="INTEREST">Interest</option>
+                <option value="CHARGES">Charges</option>
               </select>
             </div>
           </div>
@@ -249,11 +249,11 @@ const OpsRepayments = () => {
               value={formData.mode}
               onChange={(e) => setFormData({ ...formData, mode: e.target.value })}
             >
-              <option value="Cash">Cash</option>
+              <option value="CASH">Cash</option>
               <option value="NEFT">NEFT</option>
               <option value="UPI">UPI</option>
-              <option value="Cheque">Cheque</option>
-              <option value="NetBanking">NetBanking</option>
+              <option value="CHEQUE">Cheque</option>
+              <option value="RTGS">RTGS</option>
             </select>
           </div>
           <button type="submit" className="btn btn-success">Confirm Repayment</button>

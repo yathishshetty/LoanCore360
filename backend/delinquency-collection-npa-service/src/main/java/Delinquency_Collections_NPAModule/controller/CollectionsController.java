@@ -43,4 +43,10 @@ public class CollectionsController {
         return ResponseEntity.ok(
                 collectionsService.resolveDelinquency(loanId));
     }
+
+    // ── List all non-resolved delinquency records (Collections dashboard) ──
+    @GetMapping("/overdue")
+    public ResponseEntity<List<DelinquencyResponseDTO>> getAllOverdue() {
+        return ResponseEntity.ok(collectionsService.getAllOverdue());
+    }
 }

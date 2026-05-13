@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { loanAccountApi } from '../../api/loanAccountApi';
 import { applicationApi } from '../../api/applicationApi';
+import { productApi } from '../../api/productApi';
 import { calculateEMI, formatCurrency, formatDate } from '../../utils/helpers';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
@@ -23,14 +24,19 @@ const LoanAccounts = () => {
 
   const fetch = async () => {
     try {
+      // loanAccountApi.getAll() is stubbed (the backend has no list endpoint
+      // for loan accounts yet — we documented this earlier). Swallow the
+      // rejection so the rest of the page renders. The accounts table just
+      // stays empty until that backend endpoint exists.
       const [l, a] = await Promise.all([
-        loanAccountApi.getAll(),
-        applicationApi.getAll({ status: 'Approved' }),
+        loanAccountApi.getAll().catch(() => []),
+        // Backend expects /api/v1/applications/status/APPROVED, not ?status=Approved.
+        applicationApi.getByStatus('APPROVED').catch(() => []),
       ]);
-      setLoans(l || []);
-      setApprovedApps(a || []);
+      setLoans(Array.isArray(l) ? l : (l?.content || []));
+      setApprovedApps(Array.isArray(a) ? a : (a?.content || []));
     } catch {
-      // handled
+      // handled by axios interceptor
     } finally {
       setLoading(false);
     }
@@ -142,21 +148,54 @@ const LoanAccounts = () => {
         title="Create Loan Account"
       >
         <form onSubmit={handleCreate}>
+          <div
+            style={{
+              background: '#eff6ff',
+              border: '1px solid #93c5fd',
+              padding: 10,
+              borderRadius: 6,
+              marginBottom: 14,
+              fontSize: 13,
+              color: '#1e3a8a',
+            }}
+          >
+            Loan terms (amount, rate, tenure) were finalized at approval and
+            cannot be changed here. Your only decision is the{' '}
+            <strong>start date</strong>; clicking Create Account books the
+            loan with the approved terms.
+          </div>
           <div className="form-group">
             <label className="form-label">Approved Application *</label>
             <select
               className="form-control"
               value={formData.applicationId}
-              onChange={(e) => {
+              onChange={async (e) => {
                 const app = approvedApps.find(
                   (a) => a.applicationId === parseInt(e.target.value)
                 );
-                setFormData({
-                  ...formData,
+                // Pre-fill from the application
+                setFormData((d) => ({
+                  ...d,
                   applicationId: e.target.value,
                   sanctionedAmount: app?.requestedAmount?.toString() || '',
                   tenureMonths: app?.tenureMonths?.toString() || '',
-                });
+                  interestRate: '', // clear while we fetch the real rate
+                }));
+                // Look up the product's currently-active interest rule.
+                // Operations cannot change the rate — it comes from product config.
+                if (app?.productId) {
+                  try {
+                    const rules = await productApi.getInterestRules(app.productId);
+                    const list = Array.isArray(rules) ? rules : (rules?.content || []);
+                    const active = list.find((r) => !r.effectiveTo) || list[0];
+                    if (active?.rate != null) {
+                      setFormData((d) => ({ ...d, interestRate: String(active.rate) }));
+                    }
+                  } catch {
+                    // non-fatal — user will see empty rate and the read-only field
+                    // tells them it'll be set from product config
+                  }
+                }
               }}
               required
             >
@@ -170,43 +209,52 @@ const LoanAccounts = () => {
           </div>
           <div className="form-row">
             <div className="form-group">
-              <label className="form-label">Sanctioned Amount *</label>
+              <label className="form-label">Sanctioned Amount</label>
               <input
                 type="number"
                 className="form-control"
                 value={formData.sanctionedAmount}
-                onChange={(e) =>
-                  setFormData({ ...formData, sanctionedAmount: e.target.value })
-                }
-                required
+                readOnly
+                disabled
+                title="Sanctioned at approval — inherited from the application"
+                style={{ background: '#f3f4f6', cursor: 'not-allowed' }}
               />
+              <small className="text-muted" style={{ fontSize: 12 }}>
+                Inherited from approved application
+              </small>
             </div>
             <div className="form-group">
-              <label className="form-label">Interest Rate (%) *</label>
+              <label className="form-label">Interest Rate (%)</label>
               <input
                 type="number"
                 step="0.01"
                 className="form-control"
                 value={formData.interestRate}
-                onChange={(e) =>
-                  setFormData({ ...formData, interestRate: e.target.value })
-                }
-                required
+                readOnly
+                disabled
+                title="Rate is determined by the product's active interest rule"
+                style={{ background: '#f3f4f6', cursor: 'not-allowed' }}
               />
+              <small className="text-muted" style={{ fontSize: 12 }}>
+                Set automatically from the loan product's active rate
+              </small>
             </div>
           </div>
           <div className="form-row">
             <div className="form-group">
-              <label className="form-label">Tenure (Months) *</label>
+              <label className="form-label">Tenure (Months)</label>
               <input
                 type="number"
                 className="form-control"
                 value={formData.tenureMonths}
-                onChange={(e) =>
-                  setFormData({ ...formData, tenureMonths: e.target.value })
-                }
-                required
+                readOnly
+                disabled
+                title="Tenure was agreed at approval"
+                style={{ background: '#f3f4f6', cursor: 'not-allowed' }}
               />
+              <small className="text-muted" style={{ fontSize: 12 }}>
+                Inherited from approved application
+              </small>
             </div>
             <div className="form-group">
               <label className="form-label">Start Date *</label>

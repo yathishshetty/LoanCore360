@@ -4,29 +4,36 @@ import axiosClient from './axiosClient';
 // Reports / analytics — backend: loancore360-analytics + gl-ledger-service
 // Gateway routes: /api/v1/reports/**, /api/v1/analytics/**, /api/v1/ledger/**
 // ────────────────────────────────────────────────────────────────────
+// All analytics/reports endpoints are marked silent: dashboards should fail
+// quietly when the analytics service is unavailable / forbids the caller's role,
+// rather than nagging the user with toast errors. Callers can still handle the
+// rejected promise locally if they want to show a placeholder.
+const reportOpts = { silent: true };
+
 export const reportsApi = {
   // Backend AnalyticsController: GET /api/v1/analytics/portfolio
-  getDashboardStats: () => axiosClient.get('/api/v1/analytics/portfolio'),
+  getDashboardStats: () =>
+    axiosClient.get('/api/v1/analytics/portfolio', reportOpts),
 
   // Backend AnalyticsController: GET /api/v1/analytics/disbursement
   getDisbursementReport: (params) =>
-    axiosClient.get('/api/v1/analytics/disbursement', { params }),
+    axiosClient.get('/api/v1/analytics/disbursement', { params, ...reportOpts }),
 
   // Backend AnalyticsController: GET /api/v1/analytics/overdue
   getDelinquencyReport: (params) =>
-    axiosClient.get('/api/v1/analytics/overdue', { params }),
+    axiosClient.get('/api/v1/analytics/overdue', { params, ...reportOpts }),
 
   // Backend AnalyticsController: GET /api/v1/analytics/npa
   getNpaReport: (params) =>
-    axiosClient.get('/api/v1/analytics/npa', { params }),
+    axiosClient.get('/api/v1/analytics/npa', { params, ...reportOpts }),
 
   // Backend AnalyticsController: GET /api/v1/analytics/portfolio
   getPortfolioReport: (params) =>
-    axiosClient.get('/api/v1/analytics/portfolio', { params }),
+    axiosClient.get('/api/v1/analytics/portfolio', { params, ...reportOpts }),
 
   // Backend gl-ledger: GET /api/v1/ledger/source?source=...  (no flat /ledger/entries)
   getLedgerEntries: (params) =>
-    axiosClient.get('/api/v1/ledger/source', { params }),
+    axiosClient.get('/api/v1/ledger/source', { params, ...reportOpts }),
 };
 
 // ────────────────────────────────────────────────────────────────────

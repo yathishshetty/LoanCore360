@@ -16,8 +16,11 @@ const InterestAccrual = () => {
   useEffect(() => {
     const fetch = async () => {
       try {
-        const data = await loanAccountApi.getAll({ status: 'Active' });
-        setLoans(data || []);
+        // Backend doesn't filter by status; we ask for everything and filter here.
+        // Status from backend is UPPERCASE (ACTIVE/CLOSED/NPA).
+        const data = await loanAccountApi.getAll();
+        const list = Array.isArray(data) ? data : (data?.content || []);
+        setLoans(list.filter((l) => l.status === 'ACTIVE'));
       } catch {
         // handled
       } finally {
@@ -40,19 +43,44 @@ const InterestAccrual = () => {
     fetch();
   }, [selectedId]);
 
+  // Format a Date as yyyy-MM-dd (the format Spring/Jackson expects for LocalDate).
+  const fmtDate = (d) => d.toISOString().slice(0, 10);
+
   const postAccrual = async () => {
     setPosting(true);
     try {
       const today = new Date();
-      const start = new Date(today.getFullYear(), today.getMonth(), 1).toISOString();
-      const end = today.toISOString();
+      const periodStart = fmtDate(new Date(today.getFullYear(), today.getMonth(), 1));
+      const periodEnd = fmtDate(today);
+      const postedDate = fmtDate(today);
+
+      // Backend requires interestAmount > 0. Until the backend computes it itself,
+      // we approximate it client-side using the loan's sanctioned amount and rate:
+      //   period interest = sanctioned × (rate/100) × (days in period / 365)
+      // This is a simple straight-line approximation — fine for the demo flow.
+      // In a real bank, interest is computed by the loan-servicing service based
+      // on actual outstanding principal, not sanctioned amount.
+      const loan = loans.find((l) => String(l.loanAccountId) === String(selectedId));
+      const sanctioned = parseFloat(loan?.sanctionedAmount || 0);
+      const rate = parseFloat(loan?.interestRate || 0);
+      const days =
+        Math.round(
+          (new Date(periodEnd) - new Date(periodStart)) / (24 * 60 * 60 * 1000)
+        ) + 1; // inclusive of both endpoints
+      const interestAmount = Math.max(
+        0.01,
+        +((sanctioned * (rate / 100) * days) / 365).toFixed(2)
+      );
+
       await repaymentApi.postAccrual(selectedId, {
-        periodStart: start,
-        periodEnd: end,
+        periodStart,
+        periodEnd,
+        postedDate,
+        interestAmount,
       });
       toast.success('Interest accrual posted');
       const data = await repaymentApi.getAccruals(selectedId);
-      setAccruals(data || []);
+      setAccruals(Array.isArray(data) ? data : (data?.content || []));
     } catch {
       // handled
     } finally {

@@ -15,7 +15,7 @@ const CollectionsDashboard = () => {
     const fetch = async () => {
       try {
         const data = await collectionsApi.getOverdueAccounts();
-        setOverdue(data || []);
+        setOverdue(Array.isArray(data) ? data : (data?.content || data?.accounts || []));
       } catch {
         // handled
       } finally {
@@ -27,10 +27,10 @@ const CollectionsDashboard = () => {
 
   if (loading) return <Loader />;
 
-  const bucket0 = overdue.filter((o) => o.bucket === '0-30').length;
-  const bucket30 = overdue.filter((o) => o.bucket === '31-60').length;
-  const bucket60 = overdue.filter((o) => o.bucket === '61-90').length;
-  const bucket90 = overdue.filter((o) => o.bucket === '90+').length;
+  const bucket0 = overdue.filter((o) => o.currentBucket === '0-30').length;
+  const bucket30 = overdue.filter((o) => o.currentBucket === '31-60').length;
+  const bucket60 = overdue.filter((o) => o.currentBucket === '61-90').length;
+  const bucket90 = overdue.filter((o) => o.currentBucket === '90+').length;
   const totalOverdue = overdue.reduce((s, o) => s + (o.overdueAmount || 0), 0);
 
   return (
@@ -88,13 +88,13 @@ const CollectionsDashboard = () => {
               </thead>
               <tbody>
                 {overdue.slice(0, 8).map((o) => (
-                  <tr key={o.delinquencyId}>
-                    <td><strong>{o.loanNumber}</strong></td>
+                  <tr key={o.loanId}>
+                    <td><strong>LN-{o.loanId}</strong></td>
                     <td>{o.customerName || '-'}</td>
-                    <td>{o.daysPastDue} days</td>
-                    <td><Badge status={o.bucket === '90+' ? 'NPA' : 'Overdue'} label={o.bucket} /></td>
-                    <td>{formatCurrency(o.overdueAmount)}</td>
-                    <td>{o.lastActionDate ? formatDate(o.lastActionDate) : '-'}</td>
+                    <td>{o.dpd} days</td>
+                    <td><Badge status={o.currentBucket === '90+' ? 'NPA' : 'Overdue'} label={o.currentBucket} /></td>
+                    <td>{formatCurrency(o.overdueAmount || 0)}</td>
+                    <td>-</td>
                   </tr>
                 ))}
               </tbody>

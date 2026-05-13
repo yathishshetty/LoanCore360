@@ -28,7 +28,7 @@ const Products = () => {
   const fetch = async () => {
     try {
       const data = await productApi.getAll();
-      setProducts(data || []);
+      setProducts(Array.isArray(data) ? data : (data?.content || []));
     } catch {
       // handled
     } finally {

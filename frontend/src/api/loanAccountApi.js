@@ -6,9 +6,8 @@ import axiosClient from './axiosClient';
 //   - Backend has no /loanaccount root GET or /loanaccount/customer/{id} listing endpoint.
 //     Those are commented as TODO until the backend exposes them.
 export const loanAccountApi = {
-  // TODO[backend]: no GET /loanaccount (list all). Frontend has to filter via getById per loan id.
-  getAll: () =>
-    Promise.reject(new Error('GET /loanaccount (list all) not implemented on backend yet.')),
+  // Backend GET /loanaccount returns a flat List<LoanAccount>.
+  getAll: () => axiosClient.get('/loanaccount'),
 
   getById: (id) => axiosClient.get(`/loanaccount/${id}`),
 

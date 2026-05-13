@@ -2,22 +2,20 @@
 -- LoanCore360 — minimal seed data for local development.
 --
 -- HOW TO USE
---   1. Make sure all backend services have started at least once
---      (so Hibernate has created the schema).
+--   1. Make sure product-service and loan-app-mngmt-service have started
+--      at least once (Hibernate creates the tables on first boot).
 --   2. Open MySQL Workbench → File → Run SQL Script → pick this file.
---      OR copy-paste the blocks into a query tab.
 --
 -- WHAT THIS DOES
---   - Wipes existing seed data so re-running it is safe.
---   - Creates 1 sample loan product with an interest rule.
---   - Creates 1 sample customer linked to user_id = 1 (your admin).
---   - Does NOT touch identity_db.users — you already register
---     your admin via the /register UI.
+--   - Wipes existing seed data (idempotent — safe to re-run).
+--   - Creates 1 sample loan product with an interest rule + processing fee.
+--   - Creates 1 sample customer.
 --
--- AFTER RUNNING
---   - admin / admin (registered via UI) → admin dashboard
---   - The "Personal Loan" product will appear in the products list
---   - The "Demo Customer" will appear in the branch officer's customer list
+-- TABLE/COLUMN NAMING NOTE
+--   Spring's CamelCaseToUnderscoresNamingStrategy lowercased and snake_cased
+--   the entity names: @Table(name="LoanProduct") → loan_product,
+--   @Column(name="ProductID") → productid (consecutive caps collapse),
+--   @Column(name="MinAmount") → min_amount, etc.
 -- ============================================================
 
 
@@ -26,42 +24,42 @@
 -- ────────────────────────────────────────────────────────────
 USE product_db;
 
--- Clean previous seed (so re-running is idempotent)
-DELETE FROM InterestRule WHERE ProductID IN (SELECT ProductID FROM LoanProduct WHERE Name = 'Personal Loan — Demo');
-DELETE FROM ChargeRule   WHERE ProductID IN (SELECT ProductID FROM LoanProduct WHERE Name = 'Personal Loan — Demo');
-DELETE FROM LoanProduct  WHERE Name = 'Personal Loan — Demo';
+-- Clean previous seed
+DELETE FROM interest_rule WHERE productid IN (SELECT productid FROM loan_product WHERE name = 'Personal Loan — Demo');
+DELETE FROM charge_rule   WHERE productid IN (SELECT productid FROM loan_product WHERE name = 'Personal Loan — Demo');
+DELETE FROM loan_product  WHERE name = 'Personal Loan — Demo';
 
 -- 1 active product
-INSERT INTO LoanProduct
-    (Name,                    Category,   MinAmount, MaxAmount,  MinTenure, MaxTenure, InterestMethod, Status,   IsDeleted)
+INSERT INTO loan_product
+    (name,                    category,   min_amount, max_amount,  min_tenure, max_tenure, interest_method, status,   is_deleted)
 VALUES
-    ('Personal Loan — Demo',  'TermLoan', 50000.00,  1000000.00, 6,         60,        'Reducing',     'ACTIVE', 0);
+    ('Personal Loan — Demo',  'TermLoan', 50000.00,   1000000.00,  6,          60,         'Reducing',      'ACTIVE', 0);
 
 SET @productId = LAST_INSERT_ID();
 
--- One interest rule (currently active = EffectiveTo is NULL)
-INSERT INTO InterestRule (ProductID, Rate,  EffectiveFrom, EffectiveTo, IsDeleted)
-VALUES                   (@productId, 12.50, CURDATE(),    NULL,        0);
+-- One interest rule (currently active = effective_to is NULL)
+INSERT INTO interest_rule (productid, rate,  effective_from, effective_to, is_deleted)
+VALUES                    (@productId, 12.50, CURDATE(),     NULL,         0);
 
 -- One processing-fee charge rule
-INSERT INTO ChargeRule (ProductID, ChargeType,   Amount,  Mode,    IsDeleted)
-VALUES                 (@productId, 'Processing', 1.00,    'Percent', 0);
+INSERT INTO charge_rule (productid, charge_type,  amount,  mode,      is_deleted)
+VALUES                  (@productId, 'Processing', 1.00,    'Percent', 0);
 
 
 -- ────────────────────────────────────────────────────────────
--- loan_app_mngmt_db (customers + applications live here)
+-- loan_app_mngmt_db (customers + applications)
 -- ────────────────────────────────────────────────────────────
 USE loan_app_mngmt_db;
 
 -- Clean previous seed
-DELETE FROM loan_document   WHERE application_id IN (SELECT application_id FROM loan_application WHERE remarks LIKE '%[seed]%');
+DELETE FROM loan_document    WHERE application_id IN (SELECT application_id FROM loan_application WHERE remarks LIKE '%[seed]%');
 DELETE FROM loan_application WHERE remarks LIKE '%[seed]%';
 DELETE FROM customer         WHERE name LIKE 'Demo %';
 
 -- 1 demo customer
--- NOTE: contactInfo is UNIQUE. Change the email if you re-seed with different data.
+-- NOTE: contact_info is UNIQUE. Change the email below if re-seeding.
 INSERT INTO customer
-    (name,           dob,          contactInfo,         kycStatus,  segment, customer_status, user_id)
+    (name,           dob,          contact_info,        kyc_status, segment, customer_status, user_id)
 VALUES
     ('Demo Customer','1990-01-15', 'demo@customer.com', 'VERIFIED', 'RETAIL','ACTIVE',         NULL);
 
@@ -70,11 +68,11 @@ VALUES
 -- Verify
 -- ────────────────────────────────────────────────────────────
 SELECT '--- Products ---' AS info;
-SELECT ProductID, Name, Category, Status, MinAmount, MaxAmount FROM product_db.LoanProduct WHERE IsDeleted = 0;
+SELECT productid, name, category, status, min_amount, max_amount FROM product_db.loan_product WHERE is_deleted = 0;
 
 SELECT '--- Interest rules ---' AS info;
-SELECT ir.RuleID, lp.Name, ir.Rate, ir.EffectiveFrom FROM product_db.InterestRule ir
-JOIN product_db.LoanProduct lp ON lp.ProductID = ir.ProductID WHERE ir.IsDeleted = 0;
+SELECT ir.ruleid, lp.name, ir.rate, ir.effective_from FROM product_db.interest_rule ir
+JOIN product_db.loan_product lp ON lp.productid = ir.productid WHERE ir.is_deleted = 0;
 
 SELECT '--- Customers ---' AS info;
-SELECT customerId, name, kycStatus, segment, customer_status FROM loan_app_mngmt_db.customer;
+SELECT customer_id, name, kyc_status, segment, customer_status FROM loan_app_mngmt_db.customer;
