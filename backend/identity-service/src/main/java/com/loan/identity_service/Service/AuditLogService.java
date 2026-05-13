@@ -40,6 +40,20 @@ public class AuditLogService {
 
         auditLogRepository.save(log);
     }
+
+    public void logLogout(Long userId, String role, HttpServletRequest request) {
+        String ip = request.getRemoteAddr();
+        String agent = request.getHeader("User-Agent");
+
+        AuditLog log = new AuditLog();
+        log.setUserId(userId);
+        log.setAction("LOGOUT");
+        log.setResource("/auth/logout");
+        log.setTimestamp(LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS));
+        log.setMetadata("IP: " + ip + " | Role: " + role + " | Agent: " + agent);
+
+        auditLogRepository.save(log);
+    }
     public List<AuditLog> getByUserId(Long userId) {
         return auditLogRepository.findByUserId(userId);
     }

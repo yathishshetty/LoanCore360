@@ -7,10 +7,27 @@ export const formatCurrency = (amount, currency = 'INR') => {
   }).format(amount);
 };
 
+// Normalize various backend timestamp shapes into something Date can parse.
+// identity-service serializes LocalDateTime as "2026-05-11 - 19:09:14.26"
+// (space-dash-space between date and time). Most others send ISO 8601.
+const parseFlexibleDate = (input) => {
+  if (input == null || input === '') return null;
+  if (input instanceof Date) return isNaN(input.getTime()) ? null : input;
+
+  let s = String(input).trim();
+
+  // "2026-05-11 - 19:09:14.26" → "2026-05-11T19:09:14.26"
+  s = s.replace(/^(\d{4}-\d{2}-\d{2})\s*-\s*(\d{2}:\d{2})/, '$1T$2');
+  // "2026-05-11 19:09:14"      → "2026-05-11T19:09:14"
+  s = s.replace(/^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})/, '$1T$2');
+
+  const d = new Date(s);
+  return isNaN(d.getTime()) ? null : d;
+};
+
 export const formatDate = (dateString) => {
-  if (!dateString) return '-';
-  const d = new Date(dateString);
-  if (isNaN(d.getTime())) return '-';
+  const d = parseFlexibleDate(dateString);
+  if (!d) return '-';
   return d.toLocaleDateString('en-IN', {
     year: 'numeric',
     month: 'short',
@@ -19,9 +36,8 @@ export const formatDate = (dateString) => {
 };
 
 export const formatDateTime = (dateString) => {
-  if (!dateString) return '-';
-  const d = new Date(dateString);
-  if (isNaN(d.getTime())) return '-';
+  const d = parseFlexibleDate(dateString);
+  if (!d) return '-';
   return d.toLocaleString('en-IN', {
     year: 'numeric',
     month: 'short',

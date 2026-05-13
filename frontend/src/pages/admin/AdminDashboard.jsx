@@ -56,18 +56,18 @@ const AdminDashboard = () => {
         <StatCard label="Total Customers" value={customerCount} icon="👥" />
         <StatCard
           label="Active Loans"
-          value={portfolio?.activeAccounts ?? portfolio?.activeLoans ?? 0}
+          value={portfolio?.totalActiveLoans ?? portfolio?.activeLoans ?? 0}
           icon="💼"
           type="success"
         />
         <StatCard
           label="Total Disbursed"
-          value={formatCurrency(portfolio?.totalDisbursed ?? portfolio?.disbursedAmount ?? 0)}
+          value={formatCurrency(portfolio?.totalDisbursedAmount ?? portfolio?.totalDisbursed ?? 0)}
           icon="💸"
         />
         <StatCard
           label="NPA Ratio"
-          value={`${(npa?.npaRatio ?? npa?.ratio ?? 0).toFixed?.(2) ?? 0}%`}
+          value={`${Number(npa?.npaRatio ?? 0).toFixed(2)}%`}
           icon="⚠️"
           type="danger"
         />
@@ -78,12 +78,12 @@ const AdminDashboard = () => {
         <StatCard label="Pending Approvals" value={pendingCount} icon="⏳" type="warning" />
         <StatCard
           label="Total Loan Value"
-          value={formatCurrency(portfolio?.totalLoanAmount ?? portfolio?.totalAmount ?? 0)}
+          value={formatCurrency(portfolio?.totalSanctionedAmount ?? portfolio?.totalLoanAmount ?? 0)}
           icon="💰"
         />
         <StatCard
           label="NPA Accounts"
-          value={npa?.npaCount ?? npa?.count ?? 0}
+          value={npa?.totalNpaAccounts ?? npa?.npaCount ?? 0}
           icon="🚨"
           type="danger"
         />

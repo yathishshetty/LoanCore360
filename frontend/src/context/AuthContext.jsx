@@ -58,7 +58,16 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const logout = () => {
+  const logout = async () => {
+    // Hit the backend first so identity-service can write the LOGOUT audit
+    // row while the bearer token is still attached. We don't await success —
+    // even if the network call fails (or the token already expired), we
+    // still want to clear the local session.
+    try {
+      await authApi.logout();
+    } catch {
+      // ignore — audit is best-effort
+    }
     localStorage.removeItem('token');
     localStorage.removeItem('user');
     setUser(null);

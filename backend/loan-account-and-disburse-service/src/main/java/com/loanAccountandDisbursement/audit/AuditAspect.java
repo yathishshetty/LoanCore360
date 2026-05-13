@@ -23,9 +23,16 @@ public class AuditAspect {
     }
 
     @AfterReturning(
+            // Audit user-facing controller methods only. Excluded:
+            //   * AnalyticsInternalController.*   — service-to-service KPI feeds
+            //   * DisbursementController.closeDisbursement — internal close hook
+            //   * LoanAccountController.updateStatusInternal — Feign target
+            //   * LoanAccountController.getLoanAccountInternal — Feign target
             pointcut = "execution(* com.loanAccountandDisbursement.controller.*.*(..)) " +
                     "&& !execution(* com.loanAccountandDisbursement.controller.AnalyticsInternalController.*(..))" +
-                    "&& !execution(* com.loanAccountandDisbursement.controller.DisbursementController.closeDisbursement(..))"
+                    "&& !execution(* com.loanAccountandDisbursement.controller.DisbursementController.closeDisbursement(..))" +
+                    "&& !execution(* com.loanAccountandDisbursement.controller.LoanAccountController.updateStatusInternal(..))" +
+                    "&& !execution(* com.loanAccountandDisbursement.controller.LoanAccountController.getLoanAccountInternal(..))"
     )
     public void audit(JoinPoint joinPoint) {
         try {

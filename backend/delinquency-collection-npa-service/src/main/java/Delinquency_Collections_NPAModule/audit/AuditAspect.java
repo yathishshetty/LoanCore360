@@ -23,8 +23,12 @@ public class AuditAspect {
     }
 
     @AfterReturning(
-            pointcut = "execution(* com.loanAccountandDisbursement.controller.*.*(..)) " +
-                    "&& !execution(* com.loanAccountandDisbursement.controller.AnalyticsInternalController.*(..))"
+            // Audit every user-facing controller method in this service.
+            // AnalyticsInternalController is excluded because its endpoints
+            // (under /api/collections/internal/analytics/**) are service-to-
+            // service Feign calls, not user actions.
+            pointcut = "execution(* Delinquency_Collections_NPAModule.controller.*.*(..)) " +
+                    "&& !execution(* Delinquency_Collections_NPAModule.controller.AnalyticsInternalController.*(..))"
     )
     public void audit(JoinPoint joinPoint) {
         try {

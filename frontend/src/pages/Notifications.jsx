@@ -41,7 +41,8 @@ const Notifications = () => {
 
   if (loading) return <Loader />;
 
-  const isUnread = (n) => !(n.isRead === true || n.read === true);
+  const isUnread = (n) =>
+    !(n.readStatus === true || n.isRead === true || n.read === true);
 
   return (
     <div>
@@ -71,7 +72,7 @@ const Notifications = () => {
             >
               <div className="flex-between mb-4">
                 {n.category && <Badge status="SUBMITTED" label={n.category} />}
-                <small className="text-muted">{formatDateTime(n.createdDate)}</small>
+                <small className="text-muted">{formatDateTime(n.createdAt || n.createdDate)}</small>
               </div>
               <p>{n.message}</p>
               {isUnread(n) && (
