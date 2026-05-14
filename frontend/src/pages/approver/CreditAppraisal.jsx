@@ -7,6 +7,7 @@ import { productApi } from '../../api/productApi';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
 import { formatCurrency, formatDate } from '../../utils/helpers';
+import { PRODUCT_CATEGORY_LABEL } from '../../utils/constants';
 import { toast } from 'react-toastify';
 
 const CreditAppraisal = () => {
@@ -190,7 +191,7 @@ const CreditAppraisal = () => {
               </strong>
               {product?.category && (
                 <span className="text-muted" style={{ marginLeft: 6, fontSize: 13 }}>
-                  ({product.category})
+                  ({PRODUCT_CATEGORY_LABEL[product.category] || product.category})
                 </span>
               )}
             </p>

@@ -3,6 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import { productApi } from '../../api/productApi';
 import { applicationApi } from '../../api/applicationApi';
 import { calculateEMI, formatCurrency } from '../../utils/helpers';
+import {
+  PRODUCT_CATEGORY_LABEL,
+  INTEREST_METHOD_LABEL,
+} from '../../utils/constants';
 import { toast } from 'react-toastify';
 
 const ApplyLoan = () => {
@@ -109,7 +113,7 @@ const ApplyLoan = () => {
               <option value="">Select a loan product</option>
               {products.map((p) => (
                 <option key={p.productId} value={p.productId}>
-                  {p.name} ({p.category}) - {formatCurrency(p.minAmount)} to {formatCurrency(p.maxAmount)}
+                  {p.name} ({PRODUCT_CATEGORY_LABEL[p.category] || p.category}) - {formatCurrency(p.minAmount)} to {formatCurrency(p.maxAmount)}
                 </option>
               ))}
             </select>
@@ -127,7 +131,7 @@ const ApplyLoan = () => {
             >
               <strong>Product Details:</strong>
               <div style={{ marginTop: 8 }}>
-                Interest Method: <strong>{selectedProduct.interestMethod}</strong> |{' '}
+                Interest Method: <strong>{INTEREST_METHOD_LABEL[selectedProduct.interestMethod] || selectedProduct.interestMethod}</strong> |{' '}
                 Tenure: <strong>{selectedProduct.minTenure} - {selectedProduct.maxTenure} months</strong>
               </div>
             </div>

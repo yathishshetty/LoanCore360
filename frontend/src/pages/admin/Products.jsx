@@ -5,7 +5,12 @@ import Badge from '../../components/common/Badge';
 import EmptyState from '../../components/common/EmptyState';
 import Modal from '../../components/common/Modal';
 import { formatCurrency } from '../../utils/helpers';
-import { PRODUCT_CATEGORIES, INTEREST_METHODS } from '../../utils/constants';
+import {
+  PRODUCT_CATEGORIES,
+  PRODUCT_CATEGORY_LABEL,
+  INTEREST_METHODS,
+  INTEREST_METHOD_LABEL,
+} from '../../utils/constants';
 import { toast } from 'react-toastify';
 
 const Products = () => {
@@ -15,12 +20,12 @@ const Products = () => {
   const [editing, setEditing] = useState(null);
   const [formData, setFormData] = useState({
     name: '',
-    category: 'TermLoan',
+    category: 'TERM_LOAN',
     minAmount: '',
     maxAmount: '',
     minTenure: '',
     maxTenure: '',
-    interestMethod: 'Reducing',
+    interestMethod: 'REDUCING_RATE',
     interestRate: '',
     status: 'Active',
   });
@@ -44,12 +49,12 @@ const Products = () => {
     setEditing(null);
     setFormData({
       name: '',
-      category: 'TermLoan',
+      category: 'TERM_LOAN',
       minAmount: '',
       maxAmount: '',
       minTenure: '',
       maxTenure: '',
-      interestMethod: 'Reducing',
+      interestMethod: 'REDUCING_RATE',
       interestRate: '',
       status: 'Active',
     });
@@ -60,12 +65,12 @@ const Products = () => {
     setEditing(p);
     setFormData({
       name: p.name || '',
-      category: p.category || 'TermLoan',
+      category: p.category || 'TERM_LOAN',
       minAmount: p.minAmount?.toString() || '',
       maxAmount: p.maxAmount?.toString() || '',
       minTenure: p.minTenure?.toString() || '',
       maxTenure: p.maxTenure?.toString() || '',
-      interestMethod: p.interestMethod || 'Reducing',
+      interestMethod: p.interestMethod || 'REDUCING_RATE',
       interestRate: p.interestRate?.toString() || '',
       status: p.status || 'Active',
     });
@@ -74,13 +79,16 @@ const Products = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    // Backend DTO is LoanProductRequest — field is `productCategory`, not `category`.
+    // `interestRate` is not part of the DTO and is silently ignored; we omit it.
+    const { category, interestRate, ...rest } = formData;
     const payload = {
-      ...formData,
+      ...rest,
+      productCategory: category,
       minAmount: parseFloat(formData.minAmount),
       maxAmount: parseFloat(formData.maxAmount),
       minTenure: parseInt(formData.minTenure),
       maxTenure: parseInt(formData.maxTenure),
-      interestRate: parseFloat(formData.interestRate),
     };
     try {
       if (editing) {
@@ -145,10 +153,10 @@ const Products = () => {
                 <tr key={p.productId}>
                   <td>#{p.productId}</td>
                   <td><strong>{p.name}</strong></td>
-                  <td>{p.category}</td>
+                  <td>{PRODUCT_CATEGORY_LABEL[p.category] || p.category}</td>
                   <td>{formatCurrency(p.minAmount)} - {formatCurrency(p.maxAmount)}</td>
                   <td>{p.minTenure}-{p.maxTenure}m</td>
-                  <td>{p.interestMethod}</td>
+                  <td>{INTEREST_METHOD_LABEL[p.interestMethod] || p.interestMethod}</td>
                   <td>{p.interestRate}%</td>
                   <td><Badge status={p.status} /></td>
                   <td>
@@ -195,7 +203,7 @@ const Products = () => {
                 onChange={(e) => setFormData({ ...formData, category: e.target.value })}
               >
                 {PRODUCT_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>{c}</option>
+                  <option key={c.value} value={c.value}>{c.label}</option>
                 ))}
               </select>
             </div>
@@ -255,7 +263,7 @@ const Products = () => {
                 }
               >
                 {INTEREST_METHODS.map((m) => (
-                  <option key={m} value={m}>{m}</option>
+                  <option key={m.value} value={m.value}>{m.label}</option>
                 ))}
               </select>
             </div>

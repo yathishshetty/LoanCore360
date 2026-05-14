@@ -74,15 +74,26 @@ export const PRODUCT_STATUS = {
   RETIRED: 'RETIRED',
 };
 
+// Wire values must match product-service Category enum @JsonProperty.
+// label = what we render in dropdowns and tables.
 export const PRODUCT_CATEGORIES = [
-  'TermLoan',
-  'OverdraftLoan',
-  'CreditLine',
-  'ConsumerLoan',
-  'BusinessLoan',
+  { value: 'TERM_LOAN',   label: 'TermLoan' },
+  { value: 'OVERDRAFT',   label: 'OverdraftLoan' },
+  { value: 'CASH_CREDIT', label: 'CashCredit' },
+  { value: 'MORTGAGE',    label: 'Mortgage' },
 ];
+export const PRODUCT_CATEGORY_LABEL = Object.fromEntries(
+  PRODUCT_CATEGORIES.map((c) => [c.value, c.label])
+);
 
-export const INTEREST_METHODS = ['FLAT', 'REDUCING'];
+// Wire values must match product-service InterestMethod enum @JsonProperty.
+export const INTEREST_METHODS = [
+  { value: 'FLAT_RATE',     label: 'Flat' },
+  { value: 'REDUCING_RATE', label: 'Reducing' },
+];
+export const INTEREST_METHOD_LABEL = Object.fromEntries(
+  INTEREST_METHODS.map((m) => [m.value, m.label])
+);
 
 // ChargeType — no @JsonProperty → use exact Java enum names
 export const CHARGE_TYPES = ['Processing', 'Prepayment', 'Penal'];
