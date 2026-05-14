@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../../context/AuthContext';
 import { productApi } from '../../api/productApi';
 import { applicationApi } from '../../api/applicationApi';
 import { calculateEMI, formatCurrency } from '../../utils/helpers';
@@ -7,6 +8,7 @@ import { toast } from 'react-toastify';
 
 const ApplyLoan = () => {
   const navigate = useNavigate();
+  const { customerId: ctxCustomerId } = useAuth();
   const [products, setProducts] = useState([]);
   const [formData, setFormData] = useState({
     productId: '',
@@ -54,12 +56,13 @@ const ApplyLoan = () => {
     e.preventDefault();
     setSubmitting(true);
     try {
-      // TODO[design]: customerId here should come from a lookup of
-      //   GET /api/v1/customers?userId=<logged-in user's userId>
-      // The backend doesn't expose that filter yet, so for the local
-      // demo we use the seed customer (customerId=1 from seed-data.sql).
-      // Replace this once the customer-by-userId endpoint exists.
-      const customerId = 1;
+      // Use the customerId resolved at login / saved via CustomerSetup.
+      const customerId = ctxCustomerId;
+      if (!customerId) {
+        toast.error('No customer profile found. Please complete your profile first.');
+        setSubmitting(false);
+        return;
+      }
 
       // Backend LoanApplicationRequest is a Java record — only these fields are accepted:
       //   { customerId, productId, requestedAmount, tenureMonths, remarks }

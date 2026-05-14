@@ -43,7 +43,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/applications/internal/**").authenticated()
                         // ── Customers ─────────────────────────────────────
                         .requestMatchers(HttpMethod.POST,
-                                "/api/v1/customers/**").hasAnyRole("BRANCH_OFFICER", "ADMIN")
+                                "/api/v1/customers/**").hasAnyRole("BRANCH_OFFICER", "ADMIN", "CUSTOMER")
                         .requestMatchers(HttpMethod.PUT,
                                 "/api/v1/customers/**").hasAnyRole("BRANCH_OFFICER", "ADMIN")
                         // submit — BRANCH_OFFICER only
@@ -85,11 +85,14 @@ public class SecurityConfig {
                                 "BRANCH_OFFICER", "ADMIN", "CUSTOMER", "APPROVER", "OPERATIONS")
 
                         // ── Loan Documents ────────────────────────────────
+                        // Customers upload their own KYC/income documents.
+                        // Branch officers and admins can also upload on their behalf.
                         .requestMatchers(HttpMethod.POST,
-                                "/api/v1/applications/*/documents/**").hasAnyRole("BRANCH_OFFICER", "ADMIN")
+                                "/api/v1/applications/*/documents/**").hasAnyRole("BRANCH_OFFICER", "ADMIN", "CUSTOMER")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/applications/*/documents/**").hasAnyRole(
-                                "BRANCH_OFFICER", "ADMIN", "APPROVER")
+                                "BRANCH_OFFICER", "ADMIN", "APPROVER", "CUSTOMER")
+                        // Verification is still a privileged action — keep it branch-officer/admin only.
                         .requestMatchers(HttpMethod.PATCH,
                                 "/api/v1/applications/*/documents/**").hasAnyRole("BRANCH_OFFICER", "ADMIN")
                         .requestMatchers(HttpMethod.DELETE,

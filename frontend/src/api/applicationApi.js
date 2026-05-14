@@ -22,35 +22,62 @@ export const applicationApi = {
   // Backend: PATCH /api/v1/applications/{id}/submit (not POST)
   submit: (id) => axiosClient.patch(`${BASE}/${id}/submit`),
 
-  uploadDocument: (id, formData) =>
+  // Backend signature:
+  //   POST /api/v1/applications/{id}/documents?documentType=<DocumentType>
+  //   multipart body must contain a "file" part.
+  // documentType is a QUERY param, not part of the multipart body.
+  //
+  // IMPORTANT: explicitly unset Content-Type. axiosClient sets a default of
+  // 'application/json' on the instance, which leaks into multipart calls and
+  // makes Tomcat reject the request with "Current request is not a multipart
+  // request". By setting it to undefined here, axios + the browser will set
+  // 'multipart/form-data; boundary=...' with the correct boundary token.
+  uploadDocument: (id, formData, documentType) =>
     axiosClient.post(`${BASE}/${id}/documents`, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' },
+      headers: { 'Content-Type': undefined },
+      params: { documentType },
     }),
   // silent: true — an application with no documents shouldn't pop an error toast.
   getDocuments: (id) =>
     axiosClient.get(`${BASE}/${id}/documents`, { silent: true }),
 
-  // Backend signature: PATCH /api/v1/applications/{applicationId}/documents/{documentId}/verify
-  verifyDocument: (applicationId, documentId, status) =>
+  // Backend expects DocumentVerificationRequest:
+  //   { verificationStatus: 'VERIFIED'|'REJECTED', verificationRemarks?: string }
+  verifyDocument: (applicationId, documentId, body) =>
     axiosClient.patch(
       `${BASE}/${applicationId}/documents/${documentId}/verify`,
-      { status }
+      body
     ),
 };
 
 // Alias for components that import { documentApi } directly.
 export const documentApi = {
   listForApplication: (applicationId) => applicationApi.getDocuments(applicationId),
-  upload: (applicationId, file, docType) => {
+  upload: (applicationId, file, documentType) => {
     const fd = new FormData();
     fd.append('file', file);
-    if (docType) fd.append('docType', docType);
-    return applicationApi.uploadDocument(applicationId, fd);
+    return applicationApi.uploadDocument(applicationId, fd, documentType);
   },
+  // payload should be { verificationStatus, verificationRemarks? }
   verify: (applicationId, documentId, payload) =>
-    applicationApi.verifyDocument(applicationId, documentId, payload?.status || payload),
+    applicationApi.verifyDocument(applicationId, documentId, payload),
   delete: (applicationId, documentId) =>
     axiosClient.delete(`${BASE}/${applicationId}/documents/${documentId}`),
-  downloadUrl: (applicationId, documentId) =>
-    `${BASE}/${applicationId}/documents/${documentId}/download`,
+  // Streams the file as a Blob with the JWT attached, then triggers a browser
+  // download. Using a plain <a href> wouldn't send the Authorization header.
+  download: async (applicationId, documentId, suggestedName) => {
+    const resp = await axiosClient.get(
+      `${BASE}/${applicationId}/documents/${documentId}/download`,
+      { responseType: 'blob' }
+    );
+    const blob = resp instanceof Blob ? resp : new Blob([resp]);
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = suggestedName || `document-${documentId}`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  },
 };

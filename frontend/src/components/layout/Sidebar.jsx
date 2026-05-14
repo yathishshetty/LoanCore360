@@ -9,6 +9,7 @@ const MENU_BY_ROLE = {
     { path: '/customer/dashboard', label: 'Dashboard', icon: '🏠' },
     { path: '/customer/apply', label: 'Apply for Loan', icon: '📝' },
     { path: '/customer/applications', label: 'My Applications', icon: '📋' },
+    { path: '/customer/documents', label: 'My Documents', icon: '📄' },
     { path: '/customer/loans', label: 'My Loans', icon: '💰' },
     { path: '/customer/repayments', label: 'Repayments', icon: '💳' },
   ],

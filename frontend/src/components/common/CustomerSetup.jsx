@@ -26,14 +26,36 @@ const CustomerSetup = ({ onComplete }) => {
         onComplete?.();
         return;
       }
-      const created = await customerApi.create(formData);
-      if (created?.customerId) {
-        setCustomerId(created.customerId);
+      // Include userId so the customer record is linked to the logged-in user
+      const payload = { ...formData, userId: user?.userId };
+      const created = await customerApi.create(payload);
+
+      // Try every possible shape: unwrapped record, axios envelope, or raw id.
+      const newId =
+        created?.customerId ||
+        created?.data?.customerId ||
+        created?.id;
+
+      if (newId) {
+        setCustomerId(newId);
         toast.success('Customer profile created');
         onComplete?.();
+        return;
       }
-    } catch {
-      // handled
+
+      // Fallback — if the create response didn't include an id (unexpected
+      // backend shape), re-resolve from the list so we don't leave the user
+      // stuck on the form.
+      const resolved = await tryResolveCustomerId(formData.contactInfo);
+      if (resolved) {
+        toast.success('Customer profile created');
+        onComplete?.();
+      } else {
+        toast.error('Profile saved, but we could not retrieve the new customer id. Please refresh.');
+      }
+    } catch (err) {
+      console.error('Save Profile failed:', err);
+      // Global axios interceptor already shows a toast; no need to duplicate.
     } finally {
       setSubmitting(false);
     }

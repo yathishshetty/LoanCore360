@@ -23,6 +23,7 @@ import ApplyLoan from './pages/customer/ApplyLoan';
 import MyApplications from './pages/customer/MyApplications';
 import MyLoans from './pages/customer/MyLoans';
 import Repayments from './pages/customer/Repayments';
+import MyDocuments from './pages/customer/MyDocuments';
 
 // Branch pages
 import BranchDashboard from './pages/branch/BranchDashboard';
@@ -99,6 +100,7 @@ const App = () => {
                 <Route path="applications" element={<MyApplications />} />
                 <Route path="loans" element={<MyLoans />} />
                 <Route path="repayments" element={<Repayments />} />
+                <Route path="documents" element={<MyDocuments />} />
               </Routes>
             </ProtectedRoute>
           }

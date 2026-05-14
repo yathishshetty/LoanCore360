@@ -8,6 +8,10 @@ const BASE = `${SERVICE.LOAN_APP}/api/v1/customers`;
 export const customerApi = {
   getAll: (params) => axiosClient.get(BASE, { params }),
   getById: (id) => axiosClient.get(`${BASE}/${id}`),
+  // Silent: returns 404 when no customer exists for this contact info yet —
+  // expected during first-time profile setup, no need to toast an error.
+  getByContactInfo: (contactInfo) =>
+    axiosClient.get(`${BASE}/contact/${encodeURIComponent(contactInfo)}`, { silent: true }),
   create: (data) => axiosClient.post(BASE, data),
   update: (id, data) => axiosClient.put(`${BASE}/${id}`, data),
   delete: (id) => axiosClient.delete(`${BASE}/${id}`),

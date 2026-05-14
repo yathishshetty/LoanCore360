@@ -15,14 +15,14 @@ const Products = () => {
   const [editing, setEditing] = useState(null);
   const [formData, setFormData] = useState({
     name: '',
-    category: 'TermLoan',
+    productCategory: 'TERM_LOAN',
     minAmount: '',
     maxAmount: '',
     minTenure: '',
     maxTenure: '',
-    interestMethod: 'Reducing',
+    interestMethod: 'REDUCING_RATE',
     interestRate: '',
-    status: 'Active',
+    status: 'ACTIVE',
   });
 
   const fetch = async () => {
@@ -44,14 +44,14 @@ const Products = () => {
     setEditing(null);
     setFormData({
       name: '',
-      category: 'TermLoan',
+      productCategory: 'TERM_LOAN',
       minAmount: '',
       maxAmount: '',
       minTenure: '',
       maxTenure: '',
-      interestMethod: 'Reducing',
+      interestMethod: 'REDUCING_RATE',
       interestRate: '',
-      status: 'Active',
+      status: 'ACTIVE',
     });
     setShowModal(true);
   };
@@ -60,14 +60,14 @@ const Products = () => {
     setEditing(p);
     setFormData({
       name: p.name || '',
-      category: p.category || 'TermLoan',
+      productCategory: p.productCategory || p.category || 'TERM_LOAN',
       minAmount: p.minAmount?.toString() || '',
       maxAmount: p.maxAmount?.toString() || '',
       minTenure: p.minTenure?.toString() || '',
       maxTenure: p.maxTenure?.toString() || '',
-      interestMethod: p.interestMethod || 'Reducing',
+      interestMethod: p.interestMethod || 'REDUCING_RATE',
       interestRate: p.interestRate?.toString() || '',
-      status: p.status || 'Active',
+      status: p.status || 'ACTIVE',
     });
     setShowModal(true);
   };
@@ -145,7 +145,7 @@ const Products = () => {
                 <tr key={p.productId}>
                   <td>#{p.productId}</td>
                   <td><strong>{p.name}</strong></td>
-                  <td>{p.category}</td>
+                  <td>{p.productCategory || p.category}</td>
                   <td>{formatCurrency(p.minAmount)} - {formatCurrency(p.maxAmount)}</td>
                   <td>{p.minTenure}-{p.maxTenure}m</td>
                   <td>{p.interestMethod}</td>
@@ -191,8 +191,8 @@ const Products = () => {
               <label className="form-label">Category *</label>
               <select
                 className="form-control"
-                value={formData.category}
-                onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                value={formData.productCategory}
+                onChange={(e) => setFormData({ ...formData, productCategory: e.target.value })}
               >
                 {PRODUCT_CATEGORIES.map((c) => (
                   <option key={c} value={c}>{c}</option>
@@ -280,8 +280,8 @@ const Products = () => {
               value={formData.status}
               onChange={(e) => setFormData({ ...formData, status: e.target.value })}
             >
-              <option value="Active">Active</option>
-              <option value="Inactive">Inactive</option>
+              <option value="ACTIVE">Active</option>
+              <option value="INACTIVE">Inactive</option>
             </select>
           </div>
           <button type="submit" className="btn btn-primary">

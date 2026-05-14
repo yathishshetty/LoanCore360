@@ -74,15 +74,16 @@ export const PRODUCT_STATUS = {
   RETIRED: 'RETIRED',
 };
 
+// Must match backend @JsonProperty values on Category enum in product-service.
 export const PRODUCT_CATEGORIES = [
-  'TermLoan',
-  'OverdraftLoan',
-  'CreditLine',
-  'ConsumerLoan',
-  'BusinessLoan',
+  'TERM_LOAN',
+  'OVERDRAFT',
+  'CASH_CREDIT',
+  'MORTGAGE',
 ];
 
-export const INTEREST_METHODS = ['FLAT', 'REDUCING'];
+// Must match backend @JsonProperty values on InterestMethod enum.
+export const INTEREST_METHODS = ['FLAT_RATE', 'REDUCING_RATE'];
 
 // ChargeType — no @JsonProperty → use exact Java enum names
 export const CHARGE_TYPES = ['Processing', 'Prepayment', 'Penal'];
@@ -100,13 +101,17 @@ export const ENTRY_TYPES = ['DEBIT', 'CREDIT'];
 
 export const ACTION_TYPES = ['Call', 'Visit', 'Email', 'Notice'];
 
+// Must match the backend DocumentType enum (loan-app-mngmt-service).
 export const DOCUMENT_TYPES = [
-  'ID_PROOF',
+  'IDENTITY_PROOF',
   'ADDRESS_PROOF',
   'INCOME_PROOF',
   'BANK_STATEMENT',
-  'PROPERTY_DEED',
-  'PHOTO',
+  'PROPERTY_DOCUMENT',
+  'BUSINESS_DOCUMENT',
+  'COLLATERAL_DOCUMENT',
+  'PHOTOGRAPH',
+  'SIGNATURE',
   'OTHER',
 ];
 
