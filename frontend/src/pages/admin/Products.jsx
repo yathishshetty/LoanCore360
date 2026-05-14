@@ -28,7 +28,25 @@ const Products = () => {
   const fetch = async () => {
     try {
       const data = await productApi.getAll();
-      setProducts(Array.isArray(data) ? data : (data?.content || []));
+      const list = Array.isArray(data) ? data : (data?.content || []);
+
+      // Rate is NOT stored on loan_product — it lives in the interest_rule
+      // table linked one-to-many. Fetch the currently active rule per product
+      // and merge its rate onto each product row so the "Rate" column shows
+      // the live value the admin configured.
+      const enriched = await Promise.all(
+        list.map(async (p) => {
+          try {
+            const rule = await productApi.getCurrentInterestRule(p.productId);
+            const rate = rule?.rate ?? rule?.data?.rate ?? null;
+            return { ...p, interestRate: rate };
+          } catch {
+            // No active rule yet — leave interestRate null so the UI shows "—"
+            return { ...p, interestRate: null };
+          }
+        })
+      );
+      setProducts(enriched);
     } catch {
       // handled
     } finally {
@@ -164,7 +182,7 @@ const Products = () => {
                   <td>{formatCurrency(p.minAmount)} - {formatCurrency(p.maxAmount)}</td>
                   <td>{p.minTenure}-{p.maxTenure}m</td>
                   <td>{p.interestMethod}</td>
-                  <td>{p.interestRate}%</td>
+                  <td>{p.interestRate != null ? `${p.interestRate}%` : '—'}</td>
                   <td><Badge status={p.status} /></td>
                   <td>
                     <button className="btn btn-outline btn-sm" onClick={() => openEdit(p)}>

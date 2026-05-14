@@ -21,6 +21,10 @@ export const productApi = {
 
   getInterestRules: (productId) =>
     axiosClient.get(`${BASE}/${productId}/interest-rules`),
+  // 404 when no active rule yet — silent so a product without a rate
+  // doesn't flood toasts on every page load.
+  getCurrentInterestRule: (productId) =>
+    axiosClient.get(`${BASE}/${productId}/interest-rules/current`, { silent: true }),
   addInterestRule: (productId, data) =>
     axiosClient.post(`${BASE}/${productId}/interest-rules`, data),
 
