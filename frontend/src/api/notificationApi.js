@@ -20,4 +20,12 @@ export const notificationApi = {
   // PUT /notifications/{notificationId}/read
   markRead: (notificationId) =>
     axiosClient.put(`${BASE}/${notificationId}/read`),
+
+  // DELETE /notifications/{notificationId}
+  delete: (notificationId) =>
+    axiosClient.delete(`${BASE}/${notificationId}`),
+
+  // DELETE /notifications/user/{userId} — clear all for this user
+  deleteAll: (userId) =>
+    axiosClient.delete(`${BASE}/user/${userId}`),
 };

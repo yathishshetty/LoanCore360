@@ -70,6 +70,36 @@ public class NotificationService {
         return toResponse(repository.save(notification));
     }
 
+    @org.springframework.transaction.annotation.Transactional
+    public void deleteNotification(Long notificationId, Long requestingUserId, String requestingRole) {
+        Notification notification = repository.findById(notificationId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Notification not found: " + notificationId));
+
+        // CUSTOMER can only delete their own notifications
+        if ("CUSTOMER".equals(requestingRole)
+                && !notification.getUserId().equals(requestingUserId)) {
+            throw new RuntimeException("You can only delete your own notifications");
+        }
+
+        repository.delete(notification);
+        log.info("Notification {} deleted by userId={} role={}",
+                notificationId, requestingUserId, requestingRole);
+    }
+
+    @org.springframework.transaction.annotation.Transactional
+    public long deleteAllForUser(Long userId, Long requestingUserId, String requestingRole) {
+        // CUSTOMER can only clear their own notifications
+        if ("CUSTOMER".equals(requestingRole)
+                && !userId.equals(requestingUserId)) {
+            throw new RuntimeException("You can only clear your own notifications");
+        }
+        long count = repository.deleteByUserId(userId);
+        log.info("Cleared {} notifications for userId={} (by userId={} role={})",
+                count, userId, requestingUserId, requestingRole);
+        return count;
+    }
+
     private NotificationResponse toResponse(Notification n) {
         return new NotificationResponse(
                 n.getNotificationId(),

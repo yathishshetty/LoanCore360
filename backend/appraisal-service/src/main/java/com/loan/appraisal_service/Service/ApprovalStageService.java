@@ -45,6 +45,24 @@ public class ApprovalStageService {
         return instance.getUri().toString();
     }
 
+    private Long fetchCustomerUserId(Long applicationId) {
+        try {
+            String baseUrl = resolveBaseUrl("loancore360-m22");
+            return restClient.get()
+                    .uri(baseUrl + "/api/v1/applications/internal/"
+                            + applicationId + "/customer-user-id")
+                    .header("X-User-Id", "0")
+                    .header("X-Role", "ADMIN")
+                    .header("X-Username", "appraisal-service")
+                    .retrieve()
+                    .body(Long.class);
+        } catch (Exception e) {
+            log.warn("Failed to fetch customer userId for application {}: {}",
+                    applicationId, e.getMessage());
+            return null;
+        }
+    }
+
     @Transactional
     public ApprovalResponse recordDecision(ApprovalStage stage) {
         Optional<ApprovalStage> existing = approvalStageRepository
@@ -91,14 +109,17 @@ public class ApprovalStageService {
                         saved.getApplicationId(), e.getMessage());
             }
             try {
-                notificationClient.sendNotification(new NotificationRequest(
-                        saved.getApproverId(),
-                        saved.getApplicationId(),
-                        "You have approved application #"
-                                + saved.getApplicationId() + ".",
-                        "APPROVAL",
-                        "APPROVED"
-                ));
+                Long customerUserId = fetchCustomerUserId(saved.getApplicationId());
+                if (customerUserId != null) {
+                    notificationClient.sendNotification(new NotificationRequest(
+                            customerUserId,
+                            saved.getApplicationId(),
+                            "Your loan application #" + saved.getApplicationId()
+                                    + " has been approved by the branch officer.",
+                            "APPROVAL",
+                            "APPROVED"
+                    ));
+                }
             } catch (Exception e) {
                 log.warn("Notification failed for approval decision: {}", e.getMessage());
             }
@@ -122,14 +143,17 @@ public class ApprovalStageService {
                         saved.getApplicationId(), e.getMessage());
             }
             try {
-                notificationClient.sendNotification(new NotificationRequest(
-                        saved.getApproverId(),
-                        saved.getApplicationId(),
-                        "You have rejected application #"
-                                + saved.getApplicationId() + ".",
-                        "APPROVAL",
-                        "REJECTED"
-                ));
+                Long customerUserId = fetchCustomerUserId(saved.getApplicationId());
+                if (customerUserId != null) {
+                    notificationClient.sendNotification(new NotificationRequest(
+                            customerUserId,
+                            saved.getApplicationId(),
+                            "Your loan application #" + saved.getApplicationId()
+                                    + " has been rejected by the branch officer.",
+                            "APPROVAL",
+                            "REJECTED"
+                    ));
+                }
             } catch (Exception e) {
                 log.warn("Notification failed for rejection decision: {}", e.getMessage());
             }
