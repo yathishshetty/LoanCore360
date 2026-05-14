@@ -108,6 +108,21 @@ const Products = () => {
     }
   };
 
+  // Backend rejects DELETE on ACTIVE products (HTTP 422). The admin must
+  // explicitly transition status before deletion. We expose this as a
+  // Deactivate / Reactivate toggle right next to Edit.
+  const handleChangeStatus = async (id, nextStatus) => {
+    const verb = nextStatus === 'ACTIVE' ? 'reactivate' : 'deactivate';
+    if (!window.confirm(`Are you sure you want to ${verb} this product?`)) return;
+    try {
+      await productApi.changeStatus(id, nextStatus);
+      toast.success(`Product ${verb}d`);
+      fetch();
+    } catch {
+      // handled by axios interceptor
+    }
+  };
+
   if (loading) return <Loader />;
 
   return (
@@ -155,12 +170,30 @@ const Products = () => {
                     <button className="btn btn-outline btn-sm" onClick={() => openEdit(p)}>
                       Edit
                     </button>{' '}
-                    <button
-                      className="btn btn-danger btn-sm"
-                      onClick={() => handleDelete(p.productId)}
-                    >
-                      Delete
-                    </button>
+                    {p.status === 'ACTIVE' ? (
+                      <button
+                        className="btn btn-warning btn-sm"
+                        onClick={() => handleChangeStatus(p.productId, 'INACTIVE')}
+                        title="Active products cannot be deleted. Deactivate first."
+                      >
+                        Deactivate
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          className="btn btn-outline btn-sm"
+                          onClick={() => handleChangeStatus(p.productId, 'ACTIVE')}
+                        >
+                          Reactivate
+                        </button>{' '}
+                        <button
+                          className="btn btn-danger btn-sm"
+                          onClick={() => handleDelete(p.productId)}
+                        >
+                          Delete
+                        </button>
+                      </>
+                    )}
                   </td>
                 </tr>
               ))}

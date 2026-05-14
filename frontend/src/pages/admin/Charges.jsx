@@ -12,10 +12,12 @@ const Charges = () => {
   const [charges, setCharges] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  // ChargeMode wire values are uppercase (FLAT / PERCENT) — see
+  // utils/constants.js note and ChargeMode enum @JsonProperty annotations.
   const [formData, setFormData] = useState({
     chargeType: 'Processing',
     amount: '',
-    mode: 'Flat',
+    mode: 'FLAT',
   });
 
   useEffect(() => {
@@ -51,7 +53,7 @@ const Charges = () => {
       });
       toast.success('Charge added');
       setShowModal(false);
-      setFormData({ chargeType: 'Processing', amount: '', mode: 'Flat' });
+      setFormData({ chargeType: 'Processing', amount: '', mode: 'FLAT' });
       loadCharges(selectedProduct);
     } catch {
       // handled
@@ -111,7 +113,7 @@ const Charges = () => {
                       <td>#{c.chargeId}</td>
                       <td><strong>{c.chargeType}</strong></td>
                       <td>
-                        {c.mode === 'Percent'
+                        {c.mode === 'PERCENT'
                           ? `${c.amount}%`
                           : formatCurrency(c.amount)}
                       </td>
@@ -158,8 +160,8 @@ const Charges = () => {
                 value={formData.mode}
                 onChange={(e) => setFormData({ ...formData, mode: e.target.value })}
               >
-                <option value="Flat">Flat Amount</option>
-                <option value="Percent">Percentage</option>
+                <option value="FLAT">Flat Amount</option>
+                <option value="PERCENT">Percentage</option>
               </select>
             </div>
           </div>

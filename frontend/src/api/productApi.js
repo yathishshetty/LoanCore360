@@ -10,6 +10,13 @@ export const productApi = {
   getById: (id) => axiosClient.get(`${BASE}/${id}`),
   create: (data) => axiosClient.post(BASE, data),
   update: (id, data) => axiosClient.put(`${BASE}/${id}`, data),
+
+  // Backend rejects DELETE on ACTIVE products with HTTP 422. Transition to
+  // INACTIVE (or RETIRED) via this endpoint first, then call delete().
+  // Status is a query-string param on the backend, not a body field.
+  changeStatus: (id, status) =>
+    axiosClient.patch(`${BASE}/${id}/status`, null, { params: { status } }),
+
   delete: (id) => axiosClient.delete(`${BASE}/${id}`),
 
   getInterestRules: (productId) =>

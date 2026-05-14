@@ -18,7 +18,7 @@ public class InterestRuleRequest {
     @NotNull(message = "Interest rate is required")
     @DecimalMin(value = "0.01", message = "Rate must be greater than 0")
     @DecimalMax(value = "100.00", message = "Rate cannot exceed 100%")
-    private BigDecimal Rate;
+    private BigDecimal rate;
 
     @NotNull(message = "Effective-from date is required")
     private LocalDate effectiveFrom;

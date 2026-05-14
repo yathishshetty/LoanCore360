@@ -45,9 +45,13 @@ const InterestRules = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     try {
+      // Backend DTO uses LocalDate for effectiveTo, with null meaning open-ended.
+      // An empty-string "" fails Jackson date parsing and the server returns 400,
+      // so we coerce blank → null here.
       await productApi.addInterestRule(selectedProduct, {
-        ...formData,
         rate: parseFloat(formData.rate),
+        effectiveFrom: formData.effectiveFrom,
+        effectiveTo: formData.effectiveTo || null,
       });
       toast.success('Interest rule added');
       setShowModal(false);
