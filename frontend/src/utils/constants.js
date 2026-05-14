@@ -82,8 +82,22 @@ export const PRODUCT_CATEGORIES = [
   'MORTGAGE',
 ];
 
+// Friendly labels for the wire values above — used by Apply Loan / Credit Appraisal
+// / New Application dropdowns so users see "TermLoan" instead of "TERM_LOAN".
+export const PRODUCT_CATEGORY_LABEL = {
+  TERM_LOAN: 'TermLoan',
+  OVERDRAFT: 'OverdraftLoan',
+  CASH_CREDIT: 'CashCredit',
+  MORTGAGE: 'Mortgage',
+};
+
 // Must match backend @JsonProperty values on InterestMethod enum.
 export const INTEREST_METHODS = ['FLAT_RATE', 'REDUCING_RATE'];
+
+export const INTEREST_METHOD_LABEL = {
+  FLAT_RATE: 'Flat',
+  REDUCING_RATE: 'Reducing',
+};
 
 // ChargeType — no @JsonProperty → use exact Java enum names
 export const CHARGE_TYPES = ['Processing', 'Prepayment', 'Penal'];

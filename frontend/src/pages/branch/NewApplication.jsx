@@ -4,7 +4,7 @@ import { customerApi } from '../../api/customerApi';
 import { productApi, interestRuleApi } from '../../api/productApi';
 import { applicationApi } from '../../api/applicationApi';
 import { calculateEMI, formatCurrency } from '../../utils/helpers';
-import { PRODUCT_STATUS } from '../../utils/constants';
+import { PRODUCT_STATUS, PRODUCT_CATEGORY_LABEL } from '../../utils/constants';
 import { toast } from 'react-toastify';
 
 const NewApplication = () => {
@@ -123,7 +123,7 @@ const NewApplication = () => {
                 <option value="">Select product</option>
                 {products.map((p) => (
                   <option key={p.productId} value={p.productId}>
-                    {p.name} ({p.category})
+                    {p.name} ({PRODUCT_CATEGORY_LABEL[p.category] || p.category})
                   </option>
                 ))}
               </select>
