@@ -56,3 +56,5 @@ src/main/resources/application.properties
 !**/application-example.properties
 **/${project.build.directory}
 uploads/
+
+.claude/
