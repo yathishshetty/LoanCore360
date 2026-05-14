@@ -43,4 +43,24 @@ public class NotificationController {
         String role = (String) request.getAttribute("role");
         return ResponseEntity.ok(service.markAsRead(notificationId, userId, role));
     }
+
+    @DeleteMapping("/notifications/{notificationId}")
+    public ResponseEntity<Void> deleteNotification(
+            @PathVariable Long notificationId,
+            HttpServletRequest request) {
+        Long userId = (Long) request.getAttribute("userId");
+        String role = (String) request.getAttribute("role");
+        service.deleteNotification(notificationId, userId, role);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/notifications/user/{userId}")
+    public ResponseEntity<java.util.Map<String, Long>> deleteAllForUser(
+            @PathVariable Long userId,
+            HttpServletRequest request) {
+        Long requestingUserId = (Long) request.getAttribute("userId");
+        String role = (String) request.getAttribute("role");
+        long deleted = service.deleteAllForUser(userId, requestingUserId, role);
+        return ResponseEntity.ok(java.util.Map.of("deleted", deleted));
+    }
 }

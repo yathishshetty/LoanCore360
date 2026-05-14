@@ -1,7 +1,9 @@
 package com.loan.appraisal_service.Service;
 
+import com.loan.appraisal_service.client.NotificationClient;
 import com.loan.appraisal_service.dto.AppraisalResponse;
 import com.loan.appraisal_service.dto.InternalStatusUpdateRequest;
+import com.loan.appraisal_service.dto.NotificationRequest;
 import com.loan.appraisal_service.entity.CreditAppraisal;
 import com.loan.appraisal_service.enums.RiskLevel;
 import com.loan.appraisal_service.exception.AppraisalNotFoundException;
@@ -23,13 +25,34 @@ public class CreditAppraisalService {
     private final CreditAppraisalRepository creditAppraisalRepository;
     private final RestClient restClient;
     private final LoadBalancerClient loadBalancerClient;
+    private final NotificationClient notificationClient;
 
     public CreditAppraisalService(CreditAppraisalRepository creditAppraisalRepository,
                                   RestClient restClient,
-                                  LoadBalancerClient loadBalancerClient) {
+                                  LoadBalancerClient loadBalancerClient,
+                                  NotificationClient notificationClient) {
         this.creditAppraisalRepository = creditAppraisalRepository;
         this.restClient = restClient;
         this.loadBalancerClient = loadBalancerClient;
+        this.notificationClient = notificationClient;
+    }
+
+    private Long fetchCustomerUserId(Long applicationId) {
+        try {
+            String baseUrl = resolveBaseUrl("loancore360-m22");
+            return restClient.get()
+                    .uri(baseUrl + "/api/v1/applications/internal/"
+                            + applicationId + "/customer-user-id")
+                    .header("X-User-Id", "0")
+                    .header("X-Role", "ADMIN")
+                    .header("X-Username", "appraisal-service")
+                    .retrieve()
+                    .body(Long.class);
+        } catch (Exception e) {
+            log.warn("Failed to fetch customer userId for application {}: {}",
+                    applicationId, e.getMessage());
+            return null;
+        }
     }
 
     private String resolveBaseUrl(String serviceId) {
@@ -84,6 +107,22 @@ public class CreditAppraisalService {
         } catch (Exception e) {
             log.warn("Failed to move application {} to UNDER_REVIEW: {}",
                     applicationId, e.getMessage());
+        }
+
+        try {
+            Long customerUserId = fetchCustomerUserId(applicationId);
+            if (customerUserId != null) {
+                notificationClient.sendNotification(new NotificationRequest(
+                        customerUserId,
+                        applicationId,
+                        "Your loan application #" + applicationId
+                                + " is now under review by the branch officer.",
+                        "APPLICATION_STATUS",
+                        "UNDER_REVIEW"
+                ));
+            }
+        } catch (Exception e) {
+            log.warn("Notification failed for UNDER_REVIEW: {}", e.getMessage());
         }
 
         // No appraisal row is created here on purpose — that's the approver's job

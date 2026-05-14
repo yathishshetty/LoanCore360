@@ -40,6 +40,14 @@ public class SecurityConfig {
                                 "/notifications/*/read").hasAnyRole(
                                 "CUSTOMER", "BRANCH_OFFICER", "ADMIN",
                                 "APPROVER", "OPERATIONS")
+                        .requestMatchers(HttpMethod.DELETE,
+                                "/notifications/user/**").hasAnyRole(
+                                "CUSTOMER", "BRANCH_OFFICER", "ADMIN",
+                                "APPROVER", "OPERATIONS")
+                        .requestMatchers(HttpMethod.DELETE,
+                                "/notifications/**").hasAnyRole(
+                                "CUSTOMER", "BRANCH_OFFICER", "ADMIN",
+                                "APPROVER", "OPERATIONS")
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(gatewayHeaderFilter,

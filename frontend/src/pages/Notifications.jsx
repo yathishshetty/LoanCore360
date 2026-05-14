@@ -5,6 +5,7 @@ import Loader from '../components/common/Loader';
 import Badge from '../components/common/Badge';
 import EmptyState from '../components/common/EmptyState';
 import { formatDateTime } from '../utils/helpers';
+import { toast } from 'react-toastify';
 
 const Notifications = () => {
   const { user } = useAuth();
@@ -39,6 +40,30 @@ const Notifications = () => {
     }
   };
 
+  const handleDelete = async (e, id) => {
+    e.stopPropagation();
+    if (!window.confirm('Delete this notification?')) return;
+    try {
+      await notificationApi.delete(id);
+      toast.success('Notification deleted');
+      fetchAll();
+    } catch {
+      // handled
+    }
+  };
+
+  const handleClearAll = async () => {
+    if (!user?.userId) return;
+    if (!window.confirm(`Clear all ${notifications.length} notifications? This cannot be undone.`)) return;
+    try {
+      await notificationApi.deleteAll(user.userId);
+      toast.success('All notifications cleared');
+      fetchAll();
+    } catch {
+      // handled
+    }
+  };
+
   if (loading) return <Loader />;
 
   const isUnread = (n) =>
@@ -51,35 +76,52 @@ const Notifications = () => {
           <h1 className="page-title">Notifications</h1>
           <p className="page-subtitle">Your alerts and updates</p>
         </div>
+        {notifications.length > 0 && (
+          <button className="btn btn-danger" onClick={handleClearAll}>
+            Clear All
+          </button>
+        )}
       </div>
 
       {notifications.length === 0 ? (
         <EmptyState icon="🔔" title="No notifications" />
       ) : (
         <div className="card">
-          {notifications.map((n) => (
-            <div
-              key={n.id || n.notificationId}
-              style={{
-                padding: 16,
-                borderBottom: '1px solid #e2e8f0',
-                background: isUnread(n) ? '#eff6ff' : 'transparent',
-                cursor: isUnread(n) ? 'pointer' : 'default',
-                borderRadius: 6,
-                marginBottom: 8,
-              }}
-              onClick={() => isUnread(n) && markRead(n.id || n.notificationId)}
-            >
-              <div className="flex-between mb-4">
-                {n.category && <Badge status="SUBMITTED" label={n.category} />}
-                <small className="text-muted">{formatDateTime(n.createdAt || n.createdDate)}</small>
+          {notifications.map((n) => {
+            const id = n.id || n.notificationId;
+            return (
+              <div
+                key={id}
+                style={{
+                  padding: 16,
+                  borderBottom: '1px solid #e2e8f0',
+                  background: isUnread(n) ? '#eff6ff' : 'transparent',
+                  cursor: isUnread(n) ? 'pointer' : 'default',
+                  borderRadius: 6,
+                  marginBottom: 8,
+                }}
+                onClick={() => isUnread(n) && markRead(id)}
+              >
+                <div className="flex-between mb-4">
+                  {n.category && <Badge status="SUBMITTED" label={n.category} />}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                    <small className="text-muted">{formatDateTime(n.createdAt || n.createdDate)}</small>
+                    <button
+                      className="btn btn-danger btn-sm"
+                      onClick={(e) => handleDelete(e, id)}
+                      title="Delete this notification"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+                <p>{n.message}</p>
+                {isUnread(n) && (
+                  <small className="text-muted" style={{ fontSize: 11 }}>Click to mark as read</small>
+                )}
               </div>
-              <p>{n.message}</p>
-              {isUnread(n) && (
-                <small className="text-muted" style={{ fontSize: 11 }}>Click to mark as read</small>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
