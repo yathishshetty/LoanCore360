@@ -34,8 +34,10 @@ public class AuditAspect {
 
         String resource = request.getRequestURI();
 
-        // ✅ Skip self-logging — prevents LOG entries appearing in audit trail
+        // Skip self-logging and endpoints that perform their own manual audit
         if (resource.equals("/audit/log")) return;
+        if (resource.equals("/auth/logout")) return;
+        if (resource.equals("/auth/login")) return;
 
         String action = joinPoint.getSignature().getName().toUpperCase();
 
