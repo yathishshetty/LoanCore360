@@ -8,6 +8,11 @@ const BASE = `${SERVICE.PRODUCT}/api/v1/loan-products`;
 export const productApi = {
   getAll: (params) => axiosClient.get(BASE, { params }),
   getById: (id) => axiosClient.get(`${BASE}/${id}`),
+  // Backend: GET /api/v1/loan-products/by-status?status=ACTIVE
+  // Used by Branch officer's New Application form so the dropdown only lists
+  // products customers can actually take out a loan on.
+  getByStatus: (status) =>
+    axiosClient.get(`${BASE}/by-status`, { params: { status } }),
   create: (data) => axiosClient.post(BASE, data),
   update: (id, data) => axiosClient.put(`${BASE}/${id}`, data),
 
@@ -21,6 +26,11 @@ export const productApi = {
 
   getInterestRules: (productId) =>
     axiosClient.get(`${BASE}/${productId}/interest-rules`),
+  // Returns the SINGLE currently-effective rule (today is between
+  // effectiveFrom and effectiveTo). silent: a fresh product with no rule yet
+  // 404s here — the caller falls back to the product's own interestMethod hint.
+  getCurrentInterestRule: (productId) =>
+    axiosClient.get(`${BASE}/${productId}/interest-rules/current`, { silent: true }),
   addInterestRule: (productId, data) =>
     axiosClient.post(`${BASE}/${productId}/interest-rules`, data),
 
@@ -32,6 +42,7 @@ export const productApi = {
 
 // Alias for components that import { interestRuleApi } directly.
 export const interestRuleApi = {
-  current: (productId) => productApi.getInterestRules(productId),
+  current: (productId) => productApi.getCurrentInterestRule(productId),
+  list: (productId) => productApi.getInterestRules(productId),
   add: (productId, data) => productApi.addInterestRule(productId, data),
 };

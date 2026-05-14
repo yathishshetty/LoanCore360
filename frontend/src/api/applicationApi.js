@@ -5,6 +5,92 @@ import { SERVICE } from '../utils/constants';
 // URLs with SERVICE.LOAN_APP (= /loancore360-m22, the lowercased eureka id).
 const BASE = `${SERVICE.LOAN_APP}/api/v1/applications`;
 
+// Common MIME → extension mapping (and reverse) for filling in gaps when the
+// backend ends up with application/octet-stream or filenames lack an extension.
+const MIME_EXT = {
+  'application/pdf': 'pdf',
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/vnd.ms-excel': 'xls',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'text/plain': 'txt',
+  'text/csv': 'csv',
+};
+
+const EXT_MIME = {
+  pdf: 'application/pdf',
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  txt: 'text/plain',
+  csv: 'text/csv',
+};
+
+// Lifts whatever signal is available — explicit contentType, a real extension
+// on originalFileName, or the extension Spring kept on disk in fileUri — and
+// produces { mime, ext }. application/octet-stream is treated as "no signal"
+// because that's the placeholder the backend falls back to.
+const resolveType = ({ contentType, originalFileName, fileUri } = {}) => {
+  const fromCt =
+    contentType && contentType.toLowerCase() !== 'application/octet-stream'
+      ? contentType.toLowerCase()
+      : null;
+  const extFromName = (originalFileName || '').match(/\.([a-z0-9]{1,5})$/i)?.[1]?.toLowerCase();
+  const extFromUri  = (fileUri          || '').match(/\.([a-z0-9]{1,5})(?:$|[?#])/i)?.[1]?.toLowerCase();
+  const ext = extFromName || extFromUri || (fromCt && MIME_EXT[fromCt]) || '';
+  const mime = fromCt || EXT_MIME[ext] || 'application/octet-stream';
+  return { mime, ext };
+};
+
+// Reads the first 12 bytes of the blob and matches against known magic-byte
+// signatures. This is the most reliable way to identify a file because it
+// looks at the actual bytes, not metadata that may be wrong.
+const sniffMimeFromBytes = async (blob) => {
+  try {
+    const slice = blob.slice(0, 12);
+    const buf = new Uint8Array(await slice.arrayBuffer());
+    const hex = Array.from(buf).map((b) => b.toString(16).padStart(2, '0')).join('');
+
+    // %PDF
+    if (hex.startsWith('25504446')) return { mime: 'application/pdf', ext: 'pdf' };
+    // PNG
+    if (hex.startsWith('89504e470d0a1a0a')) return { mime: 'image/png', ext: 'png' };
+    // JPEG (FF D8 FF)
+    if (hex.startsWith('ffd8ff')) return { mime: 'image/jpeg', ext: 'jpg' };
+    // GIF87a / GIF89a
+    if (hex.startsWith('474946383761') || hex.startsWith('474946383961'))
+      return { mime: 'image/gif', ext: 'gif' };
+    // WEBP: RIFF....WEBP — chars 16..24 hex
+    if (hex.startsWith('52494646') && hex.slice(16, 24) === '57454250')
+      return { mime: 'image/webp', ext: 'webp' };
+    // ZIP container — DOCX / XLSX / PPTX (PK\x03\x04). We can't tell which
+    // Office variant without parsing the archive, so default to DOCX which
+    // is the most common case for loan-doc uploads.
+    if (hex.startsWith('504b0304')) {
+      return {
+        mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        ext: 'docx',
+      };
+    }
+    // Old OLE2 — .doc / .xls / .ppt
+    if (hex.startsWith('d0cf11e0a1b11ae1')) return { mime: 'application/msword', ext: 'doc' };
+    return null;
+  } catch {
+    return null;
+  }
+};
+
 export const applicationApi = {
   getAll: (params) => axiosClient.get(BASE, { params }),
 
@@ -19,7 +105,16 @@ export const applicationApi = {
   create: (data) => axiosClient.post(BASE, data),
   update: (id, data) => axiosClient.put(`${BASE}/${id}`, data),
 
-  // Backend: PATCH /api/v1/applications/{id}/submit (not POST)
+  // Backend: DELETE /api/v1/applications/{id}
+  // Service layer enforces that only DRAFT applications can be deleted.
+  // Customer can delete their own DRAFT app from My Applications.
+  delete: (id) => axiosClient.delete(`${BASE}/${id}`),
+
+  // Backend: PATCH /api/v1/applications/{id}/submit (not POST).
+  // This same endpoint handles BOTH initial submission AND re-submission
+  // after the approver returns an application for more info — the returned
+  // app sits in DRAFT, the customer revises it, and the branch officer hits
+  // submit again to push it back through the appraisal pipeline.
   submit: (id) => axiosClient.patch(`${BASE}/${id}/submit`),
 
   // Backend signature:
@@ -63,18 +158,48 @@ export const documentApi = {
     applicationApi.verifyDocument(applicationId, documentId, payload),
   delete: (applicationId, documentId) =>
     axiosClient.delete(`${BASE}/${applicationId}/documents/${documentId}`),
-  // Streams the file as a Blob with the JWT attached, then triggers a browser
-  // download. Using a plain <a href> wouldn't send the Authorization header.
-  download: async (applicationId, documentId, suggestedName) => {
+  // Streams the file with the JWT attached and returns { blob, mime, ext }.
+  // Detection priority (most → least reliable):
+  //   1. Magic bytes in the file itself (foolproof — looks at actual content)
+  //   2. Metadata chain: contentType → originalFileName ext → fileUri ext
+  //   3. Last resort: application/octet-stream
+  // The returned blob is RE-TYPED with the detected MIME so <iframe>/<img>
+  // render correctly even if the backend stored octet-stream.
+  fetchBlob: async (applicationId, doc) => {
     const resp = await axiosClient.get(
-      `${BASE}/${applicationId}/documents/${documentId}/download`,
+      `${BASE}/${applicationId}/documents/${doc.documentId}/download`,
       { responseType: 'blob' }
     );
-    const blob = resp instanceof Blob ? resp : new Blob([resp]);
+    const raw = resp instanceof Blob ? resp : new Blob([resp]);
+
+    // Try magic-byte sniffing first — most reliable signal.
+    const sniffed = await sniffMimeFromBytes(raw);
+    // Fall back to metadata-derived resolution.
+    const meta = resolveType(doc);
+    const mime = sniffed?.mime || meta.mime;
+    const ext = sniffed?.ext || meta.ext;
+
+    const blob = new Blob([raw], { type: mime });
+    return { blob, mime, ext };
+  },
+
+  // Triggers a browser download with the right filename + extension.
+  download: async (applicationId, doc) => {
+    const { blob, ext } = await documentApi.fetchBlob(applicationId, doc);
+    // Build the name: keep the original if it has a real extension, otherwise
+    // append the extension we detected (magic-byte > metadata).
+    const base = (doc.originalFileName || `document-${doc.documentId}`)
+      .replace(/[\\/:*?"<>|]/g, '_');
+    const filename = /\.[a-z0-9]{1,5}$/i.test(base)
+      ? base
+      : ext
+      ? `${base}.${ext}`
+      : base;
+
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = suggestedName || `document-${documentId}`;
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     a.remove();

@@ -49,8 +49,11 @@ const NewApplication = () => {
         return;
       }
       try {
+        // Backend InterestRuleResponse uses `rate` (BigDecimal), not
+        // `interestRate`. Reading the wrong key silently produced null and
+        // suppressed the rate hint in the form.
         const rule = await interestRuleApi.current(formData.productId);
-        setCurrentRate(rule?.interestRate ?? null);
+        setCurrentRate(rule?.rate ?? null);
       } catch {
         setCurrentRate(null);
       }

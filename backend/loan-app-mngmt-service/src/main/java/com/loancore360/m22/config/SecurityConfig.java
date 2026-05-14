@@ -78,8 +78,10 @@ public class SecurityConfig {
                                 "/api/v1/applications/**").hasAnyRole("BRANCH_OFFICER", "ADMIN")
                         .requestMatchers(HttpMethod.PATCH,
                                 "/api/v1/applications/**").hasAnyRole("BRANCH_OFFICER", "ADMIN")
+                        // DELETE — customer can delete their OWN DRAFT applications
+                        // (the service layer enforces status == DRAFT).
                         .requestMatchers(HttpMethod.DELETE,
-                                "/api/v1/applications/**").hasRole("ADMIN")
+                                "/api/v1/applications/**").hasAnyRole("ADMIN", "CUSTOMER")
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/applications/**").hasAnyRole(
                                 "BRANCH_OFFICER", "ADMIN", "CUSTOMER", "APPROVER", "OPERATIONS")
@@ -95,8 +97,11 @@ public class SecurityConfig {
                         // Verification is still a privileged action — keep it branch-officer/admin only.
                         .requestMatchers(HttpMethod.PATCH,
                                 "/api/v1/applications/*/documents/**").hasAnyRole("BRANCH_OFFICER", "ADMIN")
+                        // Customer can delete their own uploaded docs but ONLY
+                        // while the application is still DRAFT — service layer
+                        // enforces that check.
                         .requestMatchers(HttpMethod.DELETE,
-                                "/api/v1/applications/*/documents/**").hasRole("ADMIN")
+                                "/api/v1/applications/*/documents/**").hasAnyRole("ADMIN", "CUSTOMER")
 
                         // ── Global Documents ──────────────────────────────
                         .requestMatchers(HttpMethod.GET,

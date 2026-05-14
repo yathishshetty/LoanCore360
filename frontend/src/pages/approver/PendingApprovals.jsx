@@ -15,11 +15,12 @@ const PendingApprovals = () => {
   useEffect(() => {
     const fetch = async () => {
       try {
-        const [submitted, underReview] = await Promise.all([
-          applicationApi.getByStatus(APPLICATION_STATUS.SUBMITTED).catch(() => []),
-          applicationApi.getByStatus(APPLICATION_STATUS.UNDER_REVIEW).catch(() => []),
-        ]);
-        setApps([...(submitted || []), ...(underReview || [])]);
+        // Only UNDER_REVIEW belongs in the approver's queue. Applications
+        // returned by the approver flip back to SUBMITTED and are owned by
+        // the branch officer until they're pushed forward again — so they
+        // must NOT appear here.
+        const data = await applicationApi.getByStatus(APPLICATION_STATUS.UNDER_REVIEW);
+        setApps(Array.isArray(data) ? data : (data?.content || []));
       } catch {
         setApps([]);
       } finally {

@@ -1,6 +1,7 @@
 package com.loancore360.m22.service.impl;
 
 import com.loancore360.m22.constant.DocumentType;
+import com.loancore360.m22.constant.LoanApplicationStatus;
 import com.loancore360.m22.constant.VerificationStatus;
 import com.loancore360.m22.dto.request.DocumentVerificationRequest;
 import com.loancore360.m22.dto.response.LoanDocumentResponse;
@@ -100,6 +101,16 @@ public class LoanDocumentServiceImpl implements LoanDocumentService {
     @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "deleteDocumentFallback")
     public void deleteDocument(Long applicationId, Long documentId) {
         LoanDocument doc = findDocumentById(applicationId, documentId);
+        // Documents can only be removed while the parent application is still
+        // editable (DRAFT). Once it's been pushed to the bank (SUBMITTED /
+        // UNDER_REVIEW / APPROVED / REJECTED) the docs become part of the
+        // audit trail and must not disappear.
+        LoanApplicationStatus status = doc.getLoanApplication().getStatus();
+        if (status != LoanApplicationStatus.DRAFT) {
+            throw new BusinessException(
+                    "Documents can only be deleted while the application is in DRAFT. " +
+                            "Current status: " + status);
+        }
         fileStorageService.delete(doc.getFileUri());
         documentRepository.delete(doc);
         log.info("Deleted document {} from application {}", documentId, applicationId);
