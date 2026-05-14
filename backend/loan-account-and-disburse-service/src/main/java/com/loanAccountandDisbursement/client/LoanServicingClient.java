@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
 import java.util.List;
+import java.util.Map;
 
 @FeignClient(
         name = "loan-servicing-service",
@@ -22,4 +23,11 @@ public interface LoanServicingClient {
 
     @GetMapping("/api/v1/schedules/internal/loan/{loanAccountId}")
     List<ScheduleItem> getSchedule(@PathVariable("loanAccountId") Long loanAccountId);
+
+    // Returns { "principalRepaidByLoan": { "<loanAccountId>": <amount>, ... } }
+    // — total successful PRINCIPAL-component repayments per loan. Used by
+    // LoanAnalyticsService to compute outstanding principal without joining
+    // to the repayment table (which lives in loan_servicing_db).
+    @GetMapping("/api/v1/servicing/internal/analytics/principal-repaid-by-loan")
+    Map<String, Object> getPrincipalRepaidByLoan();
 }

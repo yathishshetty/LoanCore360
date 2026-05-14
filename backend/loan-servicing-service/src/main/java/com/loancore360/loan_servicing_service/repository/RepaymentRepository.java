@@ -25,4 +25,14 @@ public interface RepaymentRepository extends JpaRepository<Repayment, Long> {
     // ── Analytics ─────────────────────────────────────────────────────────────
     @Query("SELECT COALESCE(SUM(r.amount), 0) FROM Repayment r WHERE r.paidDate BETWEEN :from AND :to AND r.status = 'SUCCESS'")
     BigDecimal sumCollectedBetween(@Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    // Total successful PRINCIPAL repayments grouped by loan account.
+    // Consumed by loan-account-and-disburse-service via Feign so it can compute
+    // outstanding principal without a cross-schema SQL join.
+    @Query("SELECT r.loanAccountId, COALESCE(SUM(r.amount), 0) " +
+           "FROM Repayment r " +
+           "WHERE r.component = com.loancore360.loan_servicing_service.enums.RepaymentComponent.PRINCIPAL " +
+           "  AND r.status = com.loancore360.loan_servicing_service.enums.RepaymentStatus.SUCCESS " +
+           "GROUP BY r.loanAccountId")
+    List<Object[]> sumPrincipalRepaidGroupByLoan();
 }

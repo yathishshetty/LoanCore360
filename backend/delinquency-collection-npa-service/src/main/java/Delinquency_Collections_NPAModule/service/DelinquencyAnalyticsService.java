@@ -43,4 +43,11 @@ public class DelinquencyAnalyticsService {
         result.put("totalOverdueAccounts", totalOverdueAccounts);
         return result;
     }
+
+    // Returns the distinct loanAccountIds currently at DPD greater than the
+    // supplied threshold. Used by loan-account-and-disburse-service to compute
+    // PAR (Portfolio at Risk) without cross-schema joins.
+    public List<Long> getLoanAccountIdsByDpdGreaterThan(int dpd) {
+        return delinquencyRepository.findLoanAccountIdsByDpdGreaterThan(dpd);
+    }
 }

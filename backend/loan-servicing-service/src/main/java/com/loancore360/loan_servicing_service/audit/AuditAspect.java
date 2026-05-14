@@ -23,8 +23,13 @@ public class AuditAspect {
     }
 
     @AfterReturning(
+            // Audit user-facing controller methods only. Excluded:
+            //   * InternalAnalyticsController.*   — service-to-service KPI feeds
+            //   * RepaymentScheduleController.getScheduleInternal — Feign target
+            //     called by loan-account-and-disburse-service during loan creation
             pointcut = "execution(* com.loancore360.loan_servicing_service.controller.*.*(..)) " +
-                    "&& !execution(* com.loancore360.loan_servicing_service.controller.InternalAnalyticsController.*(..))"
+                    "&& !execution(* com.loancore360.loan_servicing_service.controller.InternalAnalyticsController.*(..)) " +
+                    "&& !execution(* com.loancore360.loan_servicing_service.controller.RepaymentScheduleController.getScheduleInternal(..))"
     )
     public void audit(JoinPoint joinPoint) {
         try {

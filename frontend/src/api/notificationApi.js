@@ -1,16 +1,23 @@
 import axiosClient from './axiosClient';
 import { SERVICE } from '../utils/constants';
 
-const BASE = `${SERVICE.NOTIFICATION}/api/notifications`;
+// Backend: notification-service (NotificationController)
+//   POST /notifications/internal              → create (body: NotificationRequest)
+//   GET  /notifications/user/{userId}         → list user's notifications
+//   PUT  /notifications/{notificationId}/read → mark as read
+// Via gateway: /notification-service/<above>
+const BASE = `${SERVICE.NOTIFICATION}/notifications`;
 
 export const notificationApi = {
-  // POST /api/notifications?userId=...&message=...&category=...&status=...
-  create: ({ userId, message, category, status }) =>
-    axiosClient.post(BASE, null, { params: { userId, message, category, status } }),
-  // GET /api/notifications/{userId} — silent: a new user with no notifications
-  // returns 404, which is expected and shouldn't pop a toast.
-  getByUser: (userId) => axiosClient.get(`${BASE}/${userId}`, { silent: true }),
-  // PUT /api/notifications/{notificationId}/read
+  // POST /notifications/internal — body: { userId, message, category, status }
+  create: (payload) => axiosClient.post(`${BASE}/internal`, payload),
+
+  // GET /notifications/user/{userId} — silent so a new user with zero
+  // notifications doesn't pop a toast on every page mount.
+  getByUser: (userId) =>
+    axiosClient.get(`${BASE}/user/${userId}`, { silent: true }),
+
+  // PUT /notifications/{notificationId}/read
   markRead: (notificationId) =>
     axiosClient.put(`${BASE}/${notificationId}/read`),
 };

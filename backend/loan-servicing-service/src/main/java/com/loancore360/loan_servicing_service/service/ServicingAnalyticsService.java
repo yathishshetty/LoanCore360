@@ -76,4 +76,25 @@ public class ServicingAnalyticsService {
         result.put("overdueAmountsByLoan", overdueByLoan);
         return result;
     }
+
+    // For loan-account-and-disburse-service's portfolio/PAR KPIs.
+    // Returns a map { loanAccountId(String) -> total principal repaid } so
+    // the caller can compute (sanctioned - paid) per loan locally instead of
+    // joining cross-schema to the repayment table.
+    public Map<String, Object> getPrincipalRepaidByLoan() {
+        List<Object[]> rows = repaymentRepository.sumPrincipalRepaidGroupByLoan();
+        Map<String, BigDecimal> repaidByLoan = new HashMap<>();
+
+        for (Object[] row : rows) {
+            Long loanAccountId = ((Number) row[0]).longValue();
+            BigDecimal amount  = row[1] != null
+                    ? new BigDecimal(row[1].toString())
+                    : BigDecimal.ZERO;
+            repaidByLoan.put(loanAccountId.toString(), amount);
+        }
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("principalRepaidByLoan", repaidByLoan);
+        return result;
+    }
 }

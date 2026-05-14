@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -23,28 +24,11 @@ public interface LoanAccountRepository extends JpaRepository<LoanAccount, Long> 
     @Query("SELECT COALESCE(SUM(la.sanctionedAmount), 0) FROM LoanAccount la WHERE la.status IN ('ACTIVE', 'NPA')")
     BigDecimal sumTotalPortfolioOutstanding();
 
-    @Query(value = """
-            SELECT COALESCE(SUM(la.sanctioned_amount - COALESCE(rp.paid, 0)), 0)
-            FROM loan_account la
-            LEFT JOIN (
-                SELECT loan_account_id, SUM(amount) as paid
-                FROM repayment WHERE component = 'PRINCIPAL' AND status = 'SUCCESS'
-                GROUP BY loan_account_id
-            ) rp ON la.loan_account_id = rp.loan_account_id
-            WHERE la.status = 'ACTIVE'
-            """, nativeQuery = true)
-    BigDecimal computeTotalOutstandingPrincipal();
-
-    @Query(value = """
-            SELECT COALESCE(SUM(la.sanctioned_amount - COALESCE(rp.paid, 0)), 0)
-            FROM loan_account la
-            INNER JOIN delinquency_records dr ON la.loan_account_id = dr.loan_account_id
-            LEFT JOIN (
-                SELECT loan_account_id, SUM(amount) as paid
-                FROM repayment WHERE component = 'PRINCIPAL' AND status = 'SUCCESS'
-                GROUP BY loan_account_id
-            ) rp ON la.loan_account_id = rp.loan_account_id
-            WHERE la.status = 'ACTIVE' AND dr.days_past_due > :dpd
-            """, nativeQuery = true)
-    BigDecimal computeOutstandingByDpdGreaterThan(@Param("dpd") int dpd);
+    // (loanAccountId, sanctionedAmount) per ACTIVE loan. The service layer
+    // pairs these with principal-repaid amounts fetched via Feign from
+    // loan-servicing-service to compute outstanding principal. We can't join
+    // the `repayment` table here because it physically lives in a different
+    // service's schema (loan_servicing_db).
+    @Query("SELECT la.loanAccountId, la.sanctionedAmount FROM LoanAccount la WHERE la.status = com.loanAccountandDisbursement.enums.LoanStatus.ACTIVE")
+    List<Object[]> findActiveLoanSanctionedAmounts();
 }

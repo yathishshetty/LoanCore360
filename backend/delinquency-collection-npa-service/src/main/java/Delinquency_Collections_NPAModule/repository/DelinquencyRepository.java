@@ -3,6 +3,7 @@ package Delinquency_Collections_NPAModule.repository;
 import Delinquency_Collections_NPAModule.entity.DelinquencyRecord;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -21,4 +22,10 @@ public interface DelinquencyRepository extends JpaRepository<DelinquencyRecord, 
             "FROM DelinquencyRecord dr " +
             "GROUP BY dr.bucket")
     List<Object[]> getBucketSummaryWithLoanIds();
+
+    // For cross-service PAR (Portfolio at Risk) calculation: distinct loan
+    // account IDs whose days_past_due exceeds the given threshold. Consumed
+    // by loan-account-and-disburse-service via Feign.
+    @Query("SELECT DISTINCT dr.loanAccountId FROM DelinquencyRecord dr WHERE dr.daysPastDue > :dpd")
+    List<Long> findLoanAccountIdsByDpdGreaterThan(@Param("dpd") int dpd);
 }

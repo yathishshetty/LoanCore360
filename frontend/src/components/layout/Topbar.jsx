@@ -15,7 +15,9 @@ const Topbar = () => {
     if (!user?.userId) return;
     try {
       const list = await notificationApi.getByUser(user.userId);
-      const unread = (list || []).filter((n) => !n.isRead && n.read !== true).length;
+      const unread = (list || []).filter(
+        (n) => n.readStatus !== true && n.isRead !== true && n.read !== true
+      ).length;
       setUnreadCount(unread);
     } catch {
       // silent
@@ -28,8 +30,8 @@ const Topbar = () => {
     return () => clearInterval(interval);
   }, [fetchUnread]);
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     navigate('/login');
   };
 

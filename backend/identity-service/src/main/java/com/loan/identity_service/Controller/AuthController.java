@@ -13,8 +13,11 @@ import com.loan.identity_service.repository.UserRepository;
 import com.loan.identity_service.security.JwtService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
 
 @RestController
 @RequestMapping("/auth")
@@ -61,6 +64,26 @@ public class AuthController {
         }
 
         throw new InvalidCredentialsException("Password is incorrect");
+    }
+
+    // /auth/** is permitAll in SecurityConfig, so we manually extract the
+    // userId/role from the bearer token to record who logged out. If no token
+    // (or an invalid/expired one) is present, we still return 200 so the
+    // client can clear its local session — we just don't write an audit row.
+    @PostMapping("/logout")
+    public ResponseEntity<Map<String, Object>> logout(HttpServletRequest request) {
+        String authHeader = request.getHeader("Authorization");
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            String token = authHeader.substring(7);
+            try {
+                Long userId = jwtService.extractUserId(token);
+                String role = jwtService.extractRole(token);
+                auditLogService.logLogout(userId, role, request);
+            } catch (Exception ignored) {
+                // expired / malformed token — proceed without audit entry
+            }
+        }
+        return ResponseEntity.ok(Map.of("message", "Logged out successfully"));
     }
 
 }

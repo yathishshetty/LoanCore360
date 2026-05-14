@@ -33,4 +33,9 @@ public class InternalAnalyticsController {
     public Map<String, Object> getOverdueAmountsByLoan() {
         return servicingAnalyticsService.getOverdueAmountsByLoan();
     }
+
+    @GetMapping("/principal-repaid-by-loan")
+    public Map<String, Object> getPrincipalRepaidByLoan() {
+        return servicingAnalyticsService.getPrincipalRepaidByLoan();
+    }
 }

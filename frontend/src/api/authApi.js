@@ -19,12 +19,11 @@ export const authApi = {
   // Public self-registration. UI sends role=CUSTOMER; backend trusts it.
   register: (data) => axiosClient.post(`${SERVICE.IDENTITY}/auth/register`, data),
 
-  // TODO[backend]: identity-service has no /auth/logout endpoint.
-  // Client-side stub: just clear the token. Returns a resolved promise so callers don't break.
-  logout: () => {
-    localStorage.removeItem('token');
-    return Promise.resolve({ data: { ok: true } });
-  },
+  // POST /auth/logout — backend reads the bearer token, extracts userId+role,
+  // and writes a LOGOUT row to identity_db.audit_log. Marked silent so a
+  // failed network call doesn't pop a toast right as we're navigating to /login.
+  logout: () =>
+    axiosClient.post(`${SERVICE.IDENTITY}/auth/logout`, null, { silent: true }),
 
   // TODO[backend]: no /auth/me endpoint. Decode the JWT client-side instead, or add it server-side.
   getProfile: () => Promise.resolve({ data: null }),
