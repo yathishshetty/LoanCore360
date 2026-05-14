@@ -9,16 +9,16 @@ const APPROVAL = `${SERVICE.APPRAISAL}/approval`;
 const APPS = `${SERVICE.LOAN_APP}/api/v1/applications`;
 
 export const approvalApi = {
-  // Submit-by-branch auto-triggers appraisal-service which flips status
-  // DRAFT → SUBMITTED → UNDER_REVIEW. We include SUBMITTED as a fallback in case
-  // the auto-trigger failed and an application is stuck pre-appraisal.
+  // Applications waiting on the approver's action. Only UNDER_REVIEW counts —
+  // anything still SUBMITTED is either (a) waiting on the appraisal-service
+  // auto-trigger or (b) was returned by the approver to the branch officer
+  // for more info, and shouldn't show up in their queue again until the
+  // branch officer pushes it back to UNDER_REVIEW.
   getPendingApplications: async () => {
-    const [underReview, submitted] = await Promise.all([
-      axiosClient.get(`${APPS}/status/UNDER_REVIEW`).catch(() => []),
-      axiosClient.get(`${APPS}/status/SUBMITTED`).catch(() => []),
-    ]);
-    const arr = (x) => (Array.isArray(x) ? x : x?.content || []);
-    return [...arr(underReview), ...arr(submitted)];
+    const data = await axiosClient
+      .get(`${APPS}/status/UNDER_REVIEW`)
+      .catch(() => []);
+    return Array.isArray(data) ? data : (data?.content || []);
   },
 
   // silent: 404 = approver hasn't saved an appraisal yet, normal case.

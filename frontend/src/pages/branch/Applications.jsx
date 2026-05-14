@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { applicationApi } from '../../api/applicationApi';
+import { approvalApi } from '../../api/approvalApi';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
 import EmptyState from '../../components/common/EmptyState';
@@ -27,6 +28,10 @@ const Applications = () => {
   // these are the applications customers have submitted intent for, and which
   // still need KYC + verification before they go to the approver.
   const [statusFilter, setStatusFilter] = useState('DRAFT');
+  // Set of applicationIds the approver previously returned for more info.
+  // The "Resubmit to Approver" button only shows on rows in this set so we
+  // don't display it on fresh submissions that haven't been reviewed yet.
+  const [returnedIds, setReturnedIds] = useState(new Set());
 
   const fetchApps = async () => {
     setLoading(true);
@@ -40,6 +45,30 @@ const Applications = () => {
         ? list.filter((a) => a.status === statusFilter)
         : list;
       setApps(filtered);
+
+      // For every DRAFT row, check whether it has ever been returned by an
+      // approver (decision = SentBack on an ApprovalStage). Those rows are
+      // ones the customer is now revising after the approver asked for more
+      // info — branch officer should treat them slightly differently from
+      // brand-new drafts.
+      const draftApps = filtered.filter((a) => a.status === 'DRAFT');
+      if (draftApps.length > 0) {
+        const results = await Promise.all(
+          draftApps.map((a) =>
+            approvalApi
+              .getApprovalHistory(a.applicationId)
+              .then((stages) => {
+                const arr = Array.isArray(stages) ? stages : stages?.content || [];
+                const wasReturned = arr.some((s) => s.decision === 'SentBack');
+                return wasReturned ? a.applicationId : null;
+              })
+              .catch(() => null)
+          )
+        );
+        setReturnedIds(new Set(results.filter(Boolean)));
+      } else {
+        setReturnedIds(new Set());
+      }
     } catch {
       // handled by axios interceptor
     } finally {
@@ -139,15 +168,38 @@ const Applications = () => {
                     <td>{a.tenureMonths} mo</td>
                     <td>{formatDate(a.applicationDate)}</td>
                     <td><Badge status={a.status} /></td>
-                    <td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
                       {a.status === 'DRAFT' && (
-                        <button
-                          className="btn btn-success btn-sm"
-                          onClick={() => handleSubmit(a.applicationId)}
-                          title="Mark KYC verified and submit to credit approver"
-                        >
-                          Verify &amp; Submit
-                        </button>
+                        <>
+                          {returnedIds.has(a.applicationId) && (
+                            <span
+                              style={{
+                                background: '#fef3c7',
+                                color: '#92400e',
+                                border: '1px solid #fde68a',
+                                padding: '2px 8px',
+                                borderRadius: 4,
+                                fontSize: 11,
+                                fontWeight: 600,
+                                marginRight: 6,
+                              }}
+                              title="Approver returned this for more info. Customer is revising it."
+                            >
+                              ↩ Returned
+                            </span>
+                          )}
+                          <button
+                            className="btn btn-success btn-sm"
+                            onClick={() => handleSubmit(a.applicationId)}
+                            title={
+                              returnedIds.has(a.applicationId)
+                                ? 'Customer addressed the gaps — resubmit to credit approver'
+                                : 'Mark KYC verified and submit to credit approver'
+                            }
+                          >
+                            Verify &amp; Submit
+                          </button>
+                        </>
                       )}
                     </td>
                   </tr>

@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { applicationApi } from '../../api/applicationApi';
+import { applicationApi, documentApi } from '../../api/applicationApi';
 import { approvalApi } from '../../api/approvalApi';
 import { productApi } from '../../api/productApi';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
+import Modal from '../../components/common/Modal';
+import DocPreview from '../../components/common/DocPreview';
 import { formatCurrency, formatDate } from '../../utils/helpers';
 import { PRODUCT_CATEGORY_LABEL } from '../../utils/constants';
 import { toast } from 'react-toastify';
@@ -23,6 +25,7 @@ const CreditAppraisal = () => {
   const [appraisal, setAppraisal] = useState({
     score: '',
     remarks: '',
+    riskLevel: null, // LOW / MEDIUM / HIGH — computed by backend from score
   });
   const [decision, setDecision] = useState({
     notes: '',
@@ -35,6 +38,31 @@ const CreditAppraisal = () => {
   // Also true if a real appraisal already exists on page load (e.g. the approver
   // saved it earlier and came back).
   const [appraisalExists, setAppraisalExists] = useState(false);
+
+  // Document preview state. blobUrl is an in-memory object URL we render into
+  // an <iframe>/<img>. We revoke it on close to release memory.
+  const [preview, setPreview] = useState(null); // { blobUrl, contentType, name }
+
+  const openPreview = async (doc) => {
+    try {
+      const { blob, mime } = await documentApi.fetchBlob(appId, doc);
+      const blobUrl = window.URL.createObjectURL(blob);
+      setPreview({
+        blobUrl,
+        // mime is resolved from contentType → originalFileName → fileUri,
+        // so it tells the modal whether to use <iframe>, <img>, or fallback.
+        contentType: mime,
+        name: doc.originalFileName || doc.fileName || `Document #${doc.documentId}`,
+      });
+    } catch {
+      toast.error('Could not load document preview');
+    }
+  };
+
+  const closePreview = () => {
+    if (preview?.blobUrl) window.URL.revokeObjectURL(preview.blobUrl);
+    setPreview(null);
+  };
 
   useEffect(() => {
     if (!appId) return;
@@ -65,26 +93,32 @@ const CreditAppraisal = () => {
               // non-fatal — UI will fall back to showing the productId
             }
             try {
-              const rules = await productApi.getInterestRules(app.productId);
-              const list = Array.isArray(rules) ? rules : (rules?.content || []);
-              const active = list.find((r) => !r.effectiveTo) || list[0];
-              if (active?.rate != null) {
-                setDecision((d) => ({ ...d, interestRate: String(active.rate) }));
+              // Use the dedicated /current endpoint — the backend already
+              // knows which rule is effective TODAY (between effectiveFrom and
+              // effectiveTo). Picking client-side via `!effectiveTo` was wrong
+              // because it picks the FIRST open-ended rule, which may be the
+              // oldest or a future-dated one, not the currently effective one.
+              const current = await productApi.getCurrentInterestRule(app.productId);
+              if (current?.rate != null) {
+                setDecision((d) => ({ ...d, interestRate: String(current.rate) }));
               }
             } catch {
-              // non-fatal — interest rate stays at the default
+              // 404 = no current rule on file — leave the default 10% in place
+              // so the approver still sees something rather than a blank.
             }
           }
         }
         // 3. Check if a REAL appraisal already exists (i.e. approver has saved one).
-        //    No more placeholder rows now that triggerAppraisal() only updates status.
         //    If found, pre-fill + lock the form so the approver doesn't try to re-save.
+        //    For a fresh review the score input stays blank — the approver looks it
+        //    up on CIBIL via the PAN (see the in-page banner) and types it in.
         try {
-          const existing = await approvalApi.getAppraisal(appId);
-          if (existing && existing.appraisalId) {
+          const existingAppraisal = await approvalApi.getAppraisal(appId);
+          if (existingAppraisal && existingAppraisal.appraisalId) {
             setAppraisal({
-              score: String(existing.score ?? ''),
-              remarks: existing.remarks || '',
+              score: String(existingAppraisal.score ?? ''),
+              remarks: existingAppraisal.remarks || '',
+              riskLevel: existingAppraisal.riskLevel || null,
             });
             setAppraisalExists(true);
           }
@@ -111,11 +145,14 @@ const CreditAppraisal = () => {
     }
     setSubmitting(true);
     try {
-      await approvalApi.createAppraisal(appId, user.userId, {
+      const saved = await approvalApi.createAppraisal(appId, user.userId, {
         score: parseInt(appraisal.score, 10),
         remarks: appraisal.remarks,
       });
       toast.success('Appraisal saved');
+      // Backend response carries riskLevel computed from the score band.
+      // Persist it in component state so the badge + hints render immediately.
+      setAppraisal((a) => ({ ...a, riskLevel: saved?.riskLevel || null }));
       setAppraisalExists(true);
     } catch {
       // handled by axios interceptor
@@ -123,6 +160,30 @@ const CreditAppraisal = () => {
       setSubmitting(false);
     }
   };
+
+  // Visual styling for the risk badge — mirrors typical traffic-light convention.
+  const riskStyles = {
+    LOW:    { background: '#dcfce7', color: '#166534', border: '1px solid #86efac' },
+    MEDIUM: { background: '#fef9c3', color: '#854d0e', border: '1px solid #fde047' },
+    HIGH:   { background: '#fee2e2', color: '#991b1b', border: '1px solid #fca5a5' },
+  };
+
+  // Human-readable guidance the approver sees once a score is in.
+  // Score bands on the 0-1000 scale (matches backend calculateRiskLevel):
+  //   ≥ 750 → LOW, 500-749 → MEDIUM, < 500 → HIGH.
+  const riskHints = {
+    LOW: 'Score ≥ 750. Low risk — safe to approve at the requested amount.',
+    MEDIUM: 'Score 500–749. Medium risk — review carefully; consider partial sanction.',
+    HIGH: 'Score below 500. High risk — recommend rejection or significant amount reduction.',
+  };
+
+  // Suggested max sanctioned amount as a fraction of the requested amount.
+  // The approver isn't bound by this — it's just a guardrail.
+  const sanctionCapPct = { LOW: 1.0, MEDIUM: 0.7, HIGH: 0.3 };
+  const recommendedCap =
+    appraisal.riskLevel && application?.requestedAmount
+      ? Math.round(application.requestedAmount * sanctionCapPct[appraisal.riskLevel])
+      : null;
 
   const handleDecision = async (action) => {
     if (!user?.userId) {
@@ -221,16 +282,35 @@ const CreditAppraisal = () => {
               <thead>
                 <tr>
                   <th>Type</th>
+                  <th>File</th>
                   <th>Uploaded</th>
                   <th>Status</th>
+                  <th>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {documents.map((d) => (
-                  <tr key={d.documentId}>
+                  // Click anywhere on the row (except inside the Action cell)
+                  // to open the preview. The Action <td> stops propagation so
+                  // the Download button doesn't double-trigger.
+                  <tr
+                    key={d.documentId}
+                    onClick={() => openPreview(d)}
+                    style={{ cursor: 'pointer' }}
+                    title="Click to preview this document"
+                  >
                     <td>{d.documentType}</td>
+                    <td>{d.originalFileName || d.fileName || `Document #${d.documentId}`}</td>
                     <td>{formatDate(d.uploadedDate)}</td>
                     <td><Badge status={d.verificationStatus} /></td>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <button
+                        className="btn btn-outline btn-sm"
+                        onClick={() => documentApi.download(appId, d)}
+                      >
+                        Download
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -255,6 +335,60 @@ const CreditAppraisal = () => {
             Appraisal saved. Proceed to the decision below.
           </div>
         )}
+        {!appraisalExists && (() => {
+          // Surface the IDENTITY_PROOF (PAN) so the approver can pull up
+          // the customer's CIBIL score externally before entering it here.
+          const identity = documents.find(
+            (d) => d.documentType === 'IDENTITY_PROOF'
+          );
+          const verified = identity?.verificationStatus === 'VERIFIED';
+          return (
+            <div
+              style={{
+                background: verified ? '#eff6ff' : '#fef3c7',
+                border: `1px solid ${verified ? '#93c5fd' : '#fde68a'}`,
+                padding: 12,
+                borderRadius: 6,
+                marginBottom: 12,
+                fontSize: 13,
+              }}
+            >
+              <strong>How to enter the score:</strong> Look up this customer on
+              the CIBIL portal using the PAN on file
+              {identity ? (
+                <> (Identity Proof:{' '}
+                  <strong>{identity.fileName || `Doc #${identity.documentId}`}</strong>,
+                  status{' '}
+                  <strong>{identity.verificationStatus}</strong>)
+                </>
+              ) : (
+                <> — <strong>no IDENTITY_PROOF document uploaded yet</strong>;
+                  ask the customer / branch officer to upload PAN before scoring.
+                </>
+              )}
+              . Type the score returned by the bureau into the box below.
+            </div>
+          );
+        })()}
+        {appraisal.riskLevel && (
+          <div
+            style={{
+              ...riskStyles[appraisal.riskLevel],
+              padding: '10px 14px',
+              borderRadius: 6,
+              marginBottom: 12,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+              fontSize: 13,
+            }}
+          >
+            <strong style={{ fontSize: 14 }}>
+              Risk: {appraisal.riskLevel}
+            </strong>
+            <span>{riskHints[appraisal.riskLevel]}</span>
+          </div>
+        )}
         <div className="form-row">
           <div className="form-group">
             <label className="form-label">Credit Score (0-1000)</label>
@@ -267,6 +401,9 @@ const CreditAppraisal = () => {
               max="1000"
               disabled={appraisalExists}
             />
+            <small className="text-muted" style={{ fontSize: 12 }}>
+              ≥ 750 LOW · 500–749 MEDIUM · &lt; 500 HIGH
+            </small>
           </div>
           <div className="form-group">
             <label className="form-label">Remarks</label>
@@ -302,6 +439,13 @@ const CreditAppraisal = () => {
                 setDecision({ ...decision, sanctionedAmount: e.target.value })
               }
             />
+            {recommendedCap != null && (
+              <small className="text-muted" style={{ fontSize: 12 }}>
+                Risk-based suggested cap for {appraisal.riskLevel}: ≤
+                {' '}{formatCurrency(recommendedCap)}
+                {' '}({Math.round(sanctionCapPct[appraisal.riskLevel] * 100)}% of requested)
+              </small>
+            )}
           </div>
           <div className="form-group">
             <label className="form-label">Interest Rate (%)</label>
@@ -353,6 +497,21 @@ const CreditAppraisal = () => {
           </button>
         </div>
       </div>
+
+      <Modal
+        isOpen={!!preview}
+        onClose={closePreview}
+        title={preview?.name || 'Document Preview'}
+        size="lg"
+      >
+        {preview && (
+          <DocPreview
+            blobUrl={preview.blobUrl}
+            contentType={preview.contentType}
+            name={preview.name}
+          />
+        )}
+      </Modal>
     </div>
   );
 };

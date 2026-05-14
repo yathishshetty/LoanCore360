@@ -30,7 +30,12 @@ const MyDocuments = () => {
       }
       try {
         const apps = await applicationApi.getByCustomer(customerId);
-        setApplications(apps || []);
+        const list = Array.isArray(apps) ? apps : (apps?.content || []);
+        // Only DRAFT applications are mutable by the customer. Once an app is
+        // SUBMITTED / UNDER_REVIEW / APPROVED / REJECTED, it's locked. If the
+        // approver returns it for more info, the status flips back to DRAFT
+        // and it reappears in this dropdown automatically.
+        setApplications(list.filter((a) => a.status === 'DRAFT'));
       } catch {
         setApplications([]);
       } finally {
@@ -58,6 +63,21 @@ const MyDocuments = () => {
     setApplicationId(id);
     setDocuments([]);
     if (id) loadDocs(id);
+  };
+
+  const handleDelete = async (doc) => {
+    const nice = doc.originalFileName || doc.fileName || `Document #${doc.documentId}`;
+    if (!window.confirm(`Delete "${nice}"? You can re-upload if needed.`)) {
+      return;
+    }
+    try {
+      await documentApi.delete(applicationId, doc.documentId);
+      toast.success('Document deleted');
+      loadDocs(applicationId);
+    } catch {
+      // axios interceptor toasts the backend error (e.g. if the app is no
+      // longer in DRAFT and the service rejected the delete)
+    }
   };
 
   const handleUpload = async (e) => {
@@ -128,7 +148,10 @@ const MyDocuments = () => {
           </select>
           {applications.length === 0 && (
             <p className="text-muted mt-2">
-              You don't have any applications yet. Apply for a loan first.
+              No editable applications. You can upload documents only on
+              applications still in <strong>Draft</strong>. Apply for a loan
+              first, or wait for the branch / approver to return an existing
+              application if more info is needed.
             </p>
           )}
         </div>
@@ -195,18 +218,25 @@ const MyDocuments = () => {
                     <tr key={d.documentId}>
                       <td>#{d.documentId}</td>
                       <td>{d.documentType}</td>
-                      <td>{d.fileName || '-'}</td>
+                      <td>{d.originalFileName || d.fileName || '-'}</td>
                       <td>{formatDateTime(d.uploadDate || d.uploadedDate)}</td>
                       <td><Badge status={d.verificationStatus} /></td>
-                      <td>
-                        <button
-                          className="btn btn-outline btn-sm"
-                          onClick={() =>
-                            documentApi.download(applicationId, d.documentId, d.fileName)
-                          }
-                        >
-                          Download
-                        </button>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', gap: 6 }}>
+                          <button
+                            className="btn btn-outline btn-sm"
+                            onClick={() => documentApi.download(applicationId, d)}
+                          >
+                            Download
+                          </button>
+                          <button
+                            className="btn btn-danger btn-sm"
+                            onClick={() => handleDelete(d)}
+                            title="Remove this document — you can upload a replacement"
+                          >
+                            Delete
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}

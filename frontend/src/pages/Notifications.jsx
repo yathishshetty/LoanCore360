@@ -31,10 +31,16 @@ const Notifications = () => {
     fetchAll();
   }, [fetchAll]);
 
+  // After any change (read / delete / clear), tell the Topbar bell badge to
+  // refetch its unread count immediately instead of waiting for its 60s tick.
+  const refreshBell = () =>
+    window.dispatchEvent(new Event('notifications-updated'));
+
   const markRead = async (id) => {
     try {
       await notificationApi.markRead(id);
       fetchAll();
+      refreshBell();
     } catch {
       // handled
     }
@@ -47,6 +53,7 @@ const Notifications = () => {
       await notificationApi.delete(id);
       toast.success('Notification deleted');
       fetchAll();
+      refreshBell();
     } catch {
       // handled
     }
@@ -59,6 +66,7 @@ const Notifications = () => {
       await notificationApi.deleteAll(user.userId);
       toast.success('All notifications cleared');
       fetchAll();
+      refreshBell();
     } catch {
       // handled
     }

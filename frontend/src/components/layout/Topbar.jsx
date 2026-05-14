@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { ROLE_LABELS } from '../../utils/constants';
 import { notificationApi } from '../../api/notificationApi';
@@ -8,6 +8,7 @@ import './Topbar.css';
 const Topbar = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [unreadCount, setUnreadCount] = useState(0);
   const [showMenu, setShowMenu] = useState(false);
 
@@ -26,9 +27,23 @@ const Topbar = () => {
 
   useEffect(() => {
     fetchUnread();
+    // Periodic poll for new notifications pushed from the backend.
     const interval = setInterval(fetchUnread, 60000);
-    return () => clearInterval(interval);
+    // Also refetch when any page in the app dispatches this event
+    // (e.g. the Notifications page after marking one as read).
+    const onChanged = () => fetchUnread();
+    window.addEventListener('notifications-updated', onChanged);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('notifications-updated', onChanged);
+    };
   }, [fetchUnread]);
+
+  // Refresh the unread count every time the route changes too — visiting the
+  // notifications page (or leaving it) should always reflect the latest count.
+  useEffect(() => {
+    fetchUnread();
+  }, [location.pathname, fetchUnread]);
 
   const handleLogout = async () => {
     await logout();

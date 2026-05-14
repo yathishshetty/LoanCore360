@@ -428,7 +428,9 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
         Map<LoanApplicationStatus, List<LoanApplicationStatus>> allowed = Map.of(
                 LoanApplicationStatus.DRAFT, List.of(LoanApplicationStatus.SUBMITTED),
                 LoanApplicationStatus.SUBMITTED, List.of(LoanApplicationStatus.UNDER_REVIEW, LoanApplicationStatus.REJECTED),
-                LoanApplicationStatus.UNDER_REVIEW, List.of(LoanApplicationStatus.APPROVED, LoanApplicationStatus.REJECTED, LoanApplicationStatus.SUBMITTED),
+                // UNDER_REVIEW → DRAFT happens when approver clicks "Return for More Info":
+                // ownership goes back to the customer to add the missing details.
+                LoanApplicationStatus.UNDER_REVIEW, List.of(LoanApplicationStatus.APPROVED, LoanApplicationStatus.REJECTED, LoanApplicationStatus.DRAFT),
                 LoanApplicationStatus.APPROVED, Collections.emptyList(),
                 LoanApplicationStatus.REJECTED, Collections.emptyList()
         );
@@ -548,11 +550,18 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
         LoanApplicationStatus next = LoanApplicationStatus.valueOf(request.status());
         LoanApplicationStatus current = app.getStatus();
 
+        // Allowed internal transitions (called by other services, never by humans):
+        //   • UNDER_REVIEW    → set by appraisal-service when it auto-triggers
+        //   • APPROVED        → set by appraisal-service on Approved decision
+        //   • REJECTED        → set by appraisal-service on Rejected decision
+        //   • DRAFT           → set by appraisal-service on SentBack decision
+        //                       (rewinds UNDER_REVIEW back to the customer)
         if (next != LoanApplicationStatus.APPROVED
                 && next != LoanApplicationStatus.REJECTED
-                && next != LoanApplicationStatus.UNDER_REVIEW) {
+                && next != LoanApplicationStatus.UNDER_REVIEW
+                && next != LoanApplicationStatus.DRAFT) {
             throw new BusinessException(
-                    "Internal status update only supports APPROVED, REJECTED or UNDER_REVIEW");
+                    "Internal status update only supports APPROVED, REJECTED, UNDER_REVIEW or DRAFT");
         }
 
         validateTransition(current, next);
@@ -566,6 +575,8 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
         applicationRepository.save(app);
 
         // ── Notify customer ───────────────────────────────────────────────────
+        // Note: when next == DRAFT we send a richer "returned for more info" message
+        // that includes the approver's remarks (passed in InternalStatusUpdateRequest).
         try {
             if (customerUserId != null) {
                 String msg = switch (next) {
@@ -575,6 +586,11 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
                             + id + " has been approved.";
                     case REJECTED -> "Your loan application #" + id
                             + " has been rejected.";
+                    case DRAFT -> "Your loan application #" + id
+                            + " was returned for more info. "
+                            + (request.remarks() != null && !request.remarks().isBlank()
+                                ? request.remarks()
+                                : "Please review and resubmit with additional info.");
                     default -> null;
                 };
                 if (msg != null) {

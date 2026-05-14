@@ -128,6 +128,7 @@ public class LoanApplicationController {
         return ResponseEntity.ok(ApiResponse.ok("Application submitted successfully", applicationService.submitApplication(id)));
     }
 
+
     @PatchMapping("/{id}/status")
     @Operation(summary = "Update application status", description = "Enforces allowed transitions: DRAFT→SUBMITTED, SUBMITTED→UNDER_REVIEW/REJECTED, UNDER_REVIEW→APPROVED/REJECTED/SUBMITTED.")
     public ResponseEntity<ApiResponse<LoanApplicationResponse>> updateApplicationStatus(

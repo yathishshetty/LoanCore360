@@ -143,9 +143,16 @@ public class CreditAppraisalService {
         );
     }
 
+    /**
+     * Risk band classification for a credit score on the 0–1000 scale.
+     * Thresholds mirror the conventions of bureau scores (e.g. CIBIL/Experian):
+     *   - 750 and above:        LOW risk (good/excellent borrower)
+     *   - 500 to 749 inclusive: MEDIUM risk (fair, requires careful review)
+     *   - Below 500:            HIGH risk (poor history, recommend caution)
+     */
     private RiskLevel calculateRiskLevel(int score) {
-        if (score >= 80) return RiskLevel.LOW;
-        if (score >= 50) return RiskLevel.MEDIUM;
+        if (score >= 750) return RiskLevel.LOW;
+        if (score >= 500) return RiskLevel.MEDIUM;
         return RiskLevel.HIGH;
     }
 }

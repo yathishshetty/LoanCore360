@@ -124,6 +124,32 @@ public class ApprovalStageService {
                 log.warn("Notification failed for approval decision: {}", e.getMessage());
             }
 
+        } else if (saved.getDecision() == Decision.SentBack) {
+            // "Return for More Info" — flip the application back to DRAFT so
+            // ownership returns to the customer. loan-app-mngmt-service's
+            // updateApplicationStatusInternal handles the customer notification
+            // (with the approver's remarks attached), so we don't duplicate it.
+            try {
+                String baseUrl = resolveBaseUrl("loancore360-m22");
+                restClient.patch()
+                        .uri(baseUrl + "/api/v1/applications/internal/"
+                                + saved.getApplicationId() + "/status")
+                        .header("X-User-Id", "0")
+                        .header("X-Role", "ADMIN")
+                        .header("X-Username", "appraisal-service")
+                        .body(new InternalStatusUpdateRequest("DRAFT",
+                                (saved.getNotes() != null && !saved.getNotes().isBlank())
+                                    ? saved.getNotes()
+                                    : "Please review and resubmit with additional info."))
+                        .retrieve()
+                        .toBodilessEntity();
+                log.info("Application {} moved back to DRAFT (returned for more info)",
+                        saved.getApplicationId());
+            } catch (Exception e) {
+                log.warn("Failed to move application {} back to DRAFT: {}",
+                        saved.getApplicationId(), e.getMessage());
+            }
+
         } else if (saved.getDecision() == Decision.Rejected) {
             try {
                 String baseUrl = resolveBaseUrl("loancore360-m22");
