@@ -4,7 +4,9 @@ import { applicationApi, documentApi } from '../../api/applicationApi';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
 import EmptyState from '../../components/common/EmptyState';
-import { formatDateTime } from '../../utils/helpers';
+import Modal from '../../components/common/Modal';
+import DocPreview from '../../components/common/DocPreview';
+import { formatDateTime, formatCurrencyCompact } from '../../utils/helpers';
 import { DOCUMENT_TYPES } from '../../utils/constants';
 import { toast } from 'react-toastify';
 
@@ -21,6 +23,28 @@ const MyDocuments = () => {
   const [docType, setDocType] = useState('');
   const [file, setFile] = useState(null);
   const [uploading, setUploading] = useState(false);
+
+  // Inline preview state — same UX as the approver and branch officer pages.
+  const [preview, setPreview] = useState(null); // { blobUrl, contentType, name }
+
+  const openPreview = async (doc) => {
+    try {
+      const { blob, mime } = await documentApi.fetchBlob(applicationId, doc);
+      const blobUrl = window.URL.createObjectURL(blob);
+      setPreview({
+        blobUrl,
+        contentType: mime,
+        name: doc.originalFileName || doc.fileName || `Document #${doc.documentId}`,
+      });
+    } catch {
+      toast.error('Could not load document preview');
+    }
+  };
+
+  const closePreview = () => {
+    if (preview?.blobUrl) window.URL.revokeObjectURL(preview.blobUrl);
+    setPreview(null);
+  };
 
   useEffect(() => {
     const load = async () => {
@@ -142,7 +166,7 @@ const MyDocuments = () => {
             <option value="">-- choose an application --</option>
             {applications.map((a) => (
               <option key={a.applicationId} value={a.applicationId}>
-                #{a.applicationId} — ₹{a.requestedAmount} — {a.status}
+                #{a.applicationId} — {formatCurrencyCompact(a.requestedAmount)} — {a.status}
               </option>
             ))}
           </select>
@@ -197,7 +221,7 @@ const MyDocuments = () => {
         loadingDocs ? (
           <Loader />
         ) : documents.length === 0 ? (
-          <EmptyState icon="📄" title="No documents uploaded yet" />
+          <EmptyState title="No documents uploaded yet" />
         ) : (
           <div className="card">
             <h3 className="card-title">My Uploaded Documents</h3>
@@ -215,13 +239,24 @@ const MyDocuments = () => {
                 </thead>
                 <tbody>
                   {documents.map((d) => (
-                    <tr key={d.documentId}>
+                    // Whole-row click opens the inline preview. The Actions
+                    // cell stops propagation so Download / Delete don't also
+                    // trigger it. Identical UX to approver + branch officer.
+                    <tr
+                      key={d.documentId}
+                      onClick={() => openPreview(d)}
+                      style={{ cursor: 'pointer' }}
+                      title="Click to preview this document"
+                    >
                       <td>#{d.documentId}</td>
                       <td>{d.documentType}</td>
                       <td>{d.originalFileName || d.fileName || '-'}</td>
                       <td>{formatDateTime(d.uploadDate || d.uploadedDate)}</td>
                       <td><Badge status={d.verificationStatus} /></td>
-                      <td style={{ whiteSpace: 'nowrap' }}>
+                      <td
+                        onClick={(e) => e.stopPropagation()}
+                        style={{ whiteSpace: 'nowrap' }}
+                      >
                         <div style={{ display: 'inline-flex', gap: 6 }}>
                           <button
                             className="btn btn-outline btn-sm"
@@ -246,6 +281,21 @@ const MyDocuments = () => {
           </div>
         )
       )}
+
+      <Modal
+        isOpen={!!preview}
+        onClose={closePreview}
+        title={preview?.name || 'Document Preview'}
+        size="lg"
+      >
+        {preview && (
+          <DocPreview
+            blobUrl={preview.blobUrl}
+            contentType={preview.contentType}
+            name={preview.name}
+          />
+        )}
+      </Modal>
     </div>
   );
 };

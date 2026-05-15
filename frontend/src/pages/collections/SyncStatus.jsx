@@ -17,22 +17,21 @@ const SyncStatus = () => {
 
   const handleSync = async (e) => {
     e.preventDefault();
-    if (!loanId || dpd === '') {
-      toast.error('Both Loan ID and Days Past Due are required');
-      return;
-    }
-    if (parseInt(dpd) < 0) {
-      toast.error('Days Past Due cannot be negative');
+    if (!loanId) {
+      toast.error('Loan ID is required');
       return;
     }
     setLoading(true);
     setResult(null);
     try {
-      const data = await collectionsApi.syncStatus(loanId, parseInt(dpd));
+      // Backend computes DPD and bucket from the repayment schedule — we
+      // don't pass DPD over the wire. The form field stays as a hint /
+      // expectation, but the source of truth is the schedule on disk.
+      const data = await collectionsApi.updateBucket(loanId);
       setResult(data);
-      toast.success('Delinquency status synced successfully');
+      toast.success('Delinquency status synced');
     } catch {
-      // handled by axiosClient interceptor
+      // axios interceptor surfaces backend BusinessException messages
     } finally {
       setLoading(false);
     }

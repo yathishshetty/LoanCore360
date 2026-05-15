@@ -4,7 +4,7 @@ import { collectionsApi } from '../../api/collectionsApi';
 import StatCard from '../../components/common/StatCard';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
-import { formatCurrency } from '../../utils/helpers';
+import { formatCurrency, formatCurrencyCompact } from '../../utils/helpers';
 
 const CollectionsDashboard = () => {
   const navigate = useNavigate();
@@ -46,7 +46,7 @@ const CollectionsDashboard = () => {
         <StatCard label="Total Overdue Accounts" value={overdue.length} icon="⚠️" type="danger" />
         <StatCard
           label="Total Overdue Amount"
-          value={formatCurrency(totalOverdue)}
+          value={formatCurrencyCompact(totalOverdue)}
           icon="💰"
           type="warning"
         />
@@ -72,7 +72,7 @@ const CollectionsDashboard = () => {
           </button>
         </div>
         {overdue.length === 0 ? (
-          <p className="text-muted">No overdue accounts 🎉</p>
+          <p className="text-muted">No overdue accounts.</p>
         ) : (
           <div className="table-container">
             <table className="table">

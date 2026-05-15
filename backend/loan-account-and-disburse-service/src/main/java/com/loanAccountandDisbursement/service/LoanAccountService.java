@@ -9,5 +9,6 @@ public interface LoanAccountService {
     LoanAccount createLoanAccount(LoanAccountDTO dto);
     LoanAccount getLoanAccount(Long id);
     List<LoanAccount> getAllLoans();
+    List<LoanAccount> getLoansByCustomer(Long customerId);
     LoanAccount updateStatus(Long id, String status); // ← Chain 5 & 7
 }

@@ -15,6 +15,10 @@ import java.util.Optional;
 public interface LoanAccountRepository extends JpaRepository<LoanAccount, Long> {
     Optional<LoanAccount> findByApplicationId(Long applicationId);
 
+    // Used to resolve "all loan accounts for customer X" via the customer's
+    // application list — see LoanAccountService.findByCustomerId().
+    List<LoanAccount> findByApplicationIdIn(List<Long> applicationIds);
+
     // ── Analytics queries ─────────────────────────────────────────────────────
     long countByStatus(LoanStatus status);
 

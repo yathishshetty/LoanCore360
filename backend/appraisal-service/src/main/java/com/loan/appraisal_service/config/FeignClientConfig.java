@@ -6,6 +6,11 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
+/**
+ * Forwards the inbound JWT to every outbound Feign call so downstream
+ * services see the original user's identity. X-* gateway headers stay where
+ * the gateway puts them (user-facing inbound only).
+ */
 @Configuration
 public class FeignClientConfig implements RequestInterceptor {
 

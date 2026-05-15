@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { productApi } from '../../api/productApi';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
@@ -9,10 +10,14 @@ import { PRODUCT_CATEGORIES, INTEREST_METHODS } from '../../utils/constants';
 import { toast } from 'react-toastify';
 
 const Products = () => {
+  const navigate = useNavigate();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState(null);
+  // Note: there is no `interestRate` field here. Rates are managed per-product
+  // on Admin → Interest Rules (date-bounded entries that drive what the
+  // approver / EMI calculator actually use).
   const [formData, setFormData] = useState({
     name: '',
     productCategory: 'TERM_LOAN',
@@ -21,32 +26,13 @@ const Products = () => {
     minTenure: '',
     maxTenure: '',
     interestMethod: 'REDUCING_RATE',
-    interestRate: '',
     status: 'ACTIVE',
   });
 
   const fetch = async () => {
     try {
       const data = await productApi.getAll();
-      const list = Array.isArray(data) ? data : (data?.content || []);
-
-      // Rate is NOT stored on loan_product — it lives in the interest_rule
-      // table linked one-to-many. Fetch the currently active rule per product
-      // and merge its rate onto each product row so the "Rate" column shows
-      // the live value the admin configured.
-      const enriched = await Promise.all(
-        list.map(async (p) => {
-          try {
-            const rule = await productApi.getCurrentInterestRule(p.productId);
-            const rate = rule?.rate ?? rule?.data?.rate ?? null;
-            return { ...p, interestRate: rate };
-          } catch {
-            // No active rule yet — leave interestRate null so the UI shows "—"
-            return { ...p, interestRate: null };
-          }
-        })
-      );
-      setProducts(enriched);
+      setProducts(Array.isArray(data) ? data : (data?.content || []));
     } catch {
       // handled
     } finally {
@@ -68,7 +54,6 @@ const Products = () => {
       minTenure: '',
       maxTenure: '',
       interestMethod: 'REDUCING_RATE',
-      interestRate: '',
       status: 'ACTIVE',
     });
     setShowModal(true);
@@ -84,7 +69,6 @@ const Products = () => {
       minTenure: p.minTenure?.toString() || '',
       maxTenure: p.maxTenure?.toString() || '',
       interestMethod: p.interestMethod || 'REDUCING_RATE',
-      interestRate: p.interestRate?.toString() || '',
       status: p.status || 'ACTIVE',
     });
     setShowModal(true);
@@ -98,18 +82,27 @@ const Products = () => {
       maxAmount: parseFloat(formData.maxAmount),
       minTenure: parseInt(formData.minTenure),
       maxTenure: parseInt(formData.maxTenure),
-      interestRate: parseFloat(formData.interestRate),
     };
     try {
       if (editing) {
         await productApi.update(editing.productId, payload);
         toast.success('Product updated');
+        setShowModal(false);
+        fetch();
       } else {
-        await productApi.create(payload);
-        toast.success('Product created');
+        const created = await productApi.create(payload);
+        toast.success('Product created — set the interest rate next.');
+        setShowModal(false);
+        // Send the admin straight to Interest Rules so they don't forget to
+        // attach a rate. Without an active rule, the approver page falls back
+        // to the default 10% rate, which is almost never what's intended.
+        const newId = created?.productId || created?.data?.productId;
+        if (newId) {
+          navigate(`/admin/interest-rules?productId=${newId}`);
+        } else {
+          navigate('/admin/interest-rules');
+        }
       }
-      setShowModal(false);
-      fetch();
     } catch {
       // handled
     }
@@ -168,7 +161,6 @@ const Products = () => {
                 <th>Amount Range</th>
                 <th>Tenure</th>
                 <th>Method</th>
-                <th>Rate</th>
                 <th>Status</th>
                 <th>Actions</th>
               </tr>
@@ -182,36 +174,44 @@ const Products = () => {
                   <td>{formatCurrency(p.minAmount)} - {formatCurrency(p.maxAmount)}</td>
                   <td>{p.minTenure}-{p.maxTenure}m</td>
                   <td>{p.interestMethod}</td>
-                  <td>{p.interestRate != null ? `${p.interestRate}%` : '—'}</td>
                   <td><Badge status={p.status} /></td>
-                  <td>
-                    <button className="btn btn-outline btn-sm" onClick={() => openEdit(p)}>
-                      Edit
-                    </button>{' '}
-                    {p.status === 'ACTIVE' ? (
-                      <button
-                        className="btn btn-warning btn-sm"
-                        onClick={() => handleChangeStatus(p.productId, 'INACTIVE')}
-                        title="Active products cannot be deleted. Deactivate first."
-                      >
-                        Deactivate
+                  <td style={{ whiteSpace: 'nowrap' }}>
+                    <div style={{ display: 'inline-flex', gap: 6 }}>
+                      <button className="btn btn-outline btn-sm" onClick={() => openEdit(p)}>
+                        Edit
                       </button>
-                    ) : (
-                      <>
+                      <button
+                        className="btn btn-outline btn-sm"
+                        onClick={() => navigate(`/admin/interest-rules?productId=${p.productId}`)}
+                        title="Open Interest Rules for this product"
+                      >
+                        Rates
+                      </button>
+                      {p.status === 'ACTIVE' ? (
                         <button
-                          className="btn btn-outline btn-sm"
-                          onClick={() => handleChangeStatus(p.productId, 'ACTIVE')}
+                          className="btn btn-warning btn-sm"
+                          onClick={() => handleChangeStatus(p.productId, 'INACTIVE')}
+                          title="Active products cannot be deleted. Deactivate first."
                         >
-                          Reactivate
-                        </button>{' '}
-                        <button
-                          className="btn btn-danger btn-sm"
-                          onClick={() => handleDelete(p.productId)}
-                        >
-                          Delete
+                          Deactivate
                         </button>
-                      </>
-                    )}
+                      ) : (
+                        <>
+                          <button
+                            className="btn btn-outline btn-sm"
+                            onClick={() => handleChangeStatus(p.productId, 'ACTIVE')}
+                          >
+                            Reactivate
+                          </button>
+                          <button
+                            className="btn btn-danger btn-sm"
+                            onClick={() => handleDelete(p.productId)}
+                          >
+                            Delete
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -227,6 +227,22 @@ const Products = () => {
         size="lg"
       >
         <form onSubmit={handleSubmit}>
+          <div
+            style={{
+              background: '#eff6ff',
+              border: '1px solid #93c5fd',
+              padding: 12,
+              borderRadius: 6,
+              marginBottom: 16,
+              fontSize: 13,
+            }}
+          >
+            <strong>Note:</strong> Interest rates are not configured here. After
+            saving the product, set its rate on{' '}
+            <strong>Admin → Interest Rules</strong>. Rates are date-bounded
+            (with effectiveFrom / effectiveTo) so historical loans keep the
+            rate they were disbursed at.
+          </div>
           <div className="form-row">
             <div className="form-group">
               <label className="form-label">Name *</label>
@@ -295,34 +311,24 @@ const Products = () => {
               />
             </div>
           </div>
-          <div className="form-row">
-            <div className="form-group">
-              <label className="form-label">Interest Method *</label>
-              <select
-                className="form-control"
-                value={formData.interestMethod}
-                onChange={(e) =>
-                  setFormData({ ...formData, interestMethod: e.target.value })
-                }
-              >
-                {INTEREST_METHODS.map((m) => (
-                  <option key={m} value={m}>{m}</option>
-                ))}
-              </select>
-            </div>
-            <div className="form-group">
-              <label className="form-label">Default Interest Rate (%) *</label>
-              <input
-                type="number"
-                step="0.01"
-                className="form-control"
-                value={formData.interestRate}
-                onChange={(e) =>
-                  setFormData({ ...formData, interestRate: e.target.value })
-                }
-                required
-              />
-            </div>
+          <div className="form-group">
+            <label className="form-label">Interest Method *</label>
+            <select
+              className="form-control"
+              value={formData.interestMethod}
+              onChange={(e) =>
+                setFormData({ ...formData, interestMethod: e.target.value })
+              }
+            >
+              {INTEREST_METHODS.map((m) => (
+                <option key={m} value={m}>{m}</option>
+              ))}
+            </select>
+            <small className="text-muted" style={{ fontSize: 12 }}>
+              Whether interest is computed on a flat or reducing balance.
+              The actual <strong>rate value</strong> is set per-product on the
+              Interest Rules page.
+            </small>
           </div>
           <div className="form-group">
             <label className="form-label">Status</label>

@@ -4,7 +4,7 @@ import { applicationApi } from '../../api/applicationApi';
 import StatCard from '../../components/common/StatCard';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
-import { formatCurrency, formatDate, formatStatusLabel } from '../../utils/helpers';
+import { formatCurrency, formatCurrencyCompact, formatDate, formatStatusLabel } from '../../utils/helpers';
 import { APPLICATION_STATUS } from '../../utils/constants';
 
 const ApproverDashboard = () => {
@@ -45,7 +45,7 @@ const ApproverDashboard = () => {
 
       <div className="stats-grid">
         <StatCard label="Pending Approvals" value={pending.length} icon="⏳" type="warning" />
-        <StatCard label="Total Pending Value" value={formatCurrency(totalAmount)} icon="💰" />
+        <StatCard label="Total Pending Value" value={formatCurrencyCompact(totalAmount)} icon="💰" />
         <StatCard label="High Value (>10L)" value={highValue} icon="💎" type="danger" />
       </div>
 
@@ -57,7 +57,7 @@ const ApproverDashboard = () => {
           </button>
         </div>
         {pending.length === 0 ? (
-          <p className="text-muted">No pending applications 🎉</p>
+          <p className="text-muted">No pending applications.</p>
         ) : (
           <div className="table-container">
             <table className="table">

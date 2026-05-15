@@ -6,7 +6,7 @@ import StatCard from '../../components/common/StatCard';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
 import CustomerSetup from '../../components/common/CustomerSetup';
-import { formatCurrency, formatDate, formatStatusLabel } from '../../utils/helpers';
+import { formatCurrency, formatCurrencyCompact, formatDate, formatStatusLabel } from '../../utils/helpers';
 import { APPLICATION_STATUS } from '../../utils/constants';
 
 const CustomerDashboard = () => {
@@ -76,7 +76,7 @@ const CustomerDashboard = () => {
         <StatCard label="Approved" value={approved} icon="✅" type="success" />
         <StatCard
           label="Approved Loan Value"
-          value={formatCurrency(totalRequested)}
+          value={formatCurrencyCompact(totalRequested)}
           icon="💰"
         />
         <StatCard label="Rejected" value={rejected} icon="❌" type="danger" />

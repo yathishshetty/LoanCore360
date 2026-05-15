@@ -15,6 +15,8 @@ import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.time.LocalDate;
 
@@ -40,14 +42,12 @@ public class CreditAppraisalService {
     private Long fetchCustomerUserId(Long applicationId) {
         try {
             String baseUrl = resolveBaseUrl("loancore360-m22");
-            return restClient.get()
+            String bearer = currentBearerToken();
+            var spec = restClient.get()
                     .uri(baseUrl + "/api/v1/applications/internal/"
-                            + applicationId + "/customer-user-id")
-                    .header("X-User-Id", "0")
-                    .header("X-Role", "ADMIN")
-                    .header("X-Username", "appraisal-service")
-                    .retrieve()
-                    .body(Long.class);
+                            + applicationId + "/customer-user-id");
+            if (bearer != null) spec = spec.header("Authorization", bearer);
+            return spec.retrieve().body(Long.class);
         } catch (Exception e) {
             log.warn("Failed to fetch customer userId for application {}: {}",
                     applicationId, e.getMessage());
@@ -59,6 +59,20 @@ public class CreditAppraisalService {
         ServiceInstance instance = loadBalancerClient.choose(serviceId);
         if (instance == null) throw new IllegalStateException("No instance for: " + serviceId);
         return instance.getUri().toString();
+    }
+
+    /**
+     * Reads the JWT from the inbound request so we can forward it on any
+     * outbound RestClient call. Returns null when no servlet request is in
+     * scope (e.g. afterCommit callback that fires after the response, or a
+     * scheduled task).
+     */
+    private String currentBearerToken() {
+        ServletRequestAttributes attrs =
+                (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+        if (attrs == null) return null;
+        String h = attrs.getRequest().getHeader("Authorization");
+        return (h != null && !h.isBlank()) ? h : null;
     }
 
     @Transactional
@@ -95,12 +109,11 @@ public class CreditAppraisalService {
     public AppraisalResponse triggerAppraisal(Long applicationId, Long analystId) {
         try {
             String baseUrl = resolveBaseUrl("loancore360-m22");
-            restClient.patch()
-                    .uri(baseUrl + "/api/v1/applications/internal/" + applicationId + "/status")
-                    .header("X-User-Id", "0")
-                    .header("X-Role", "ADMIN")
-                    .header("X-Username", "appraisal-service")
-                    .body(new InternalStatusUpdateRequest("UNDER_REVIEW", "Appraisal initiated"))
+            String bearer = currentBearerToken();
+            var spec = restClient.patch()
+                    .uri(baseUrl + "/api/v1/applications/internal/" + applicationId + "/status");
+            if (bearer != null) spec = spec.header("Authorization", bearer);
+            spec.body(new InternalStatusUpdateRequest("UNDER_REVIEW", "Appraisal initiated"))
                     .retrieve()
                     .toBodilessEntity();
             log.info("Application {} moved to UNDER_REVIEW", applicationId);

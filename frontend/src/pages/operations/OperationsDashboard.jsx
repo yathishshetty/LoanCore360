@@ -5,7 +5,7 @@ import { reportsApi } from '../../api/reportsApi';
 import StatCard from '../../components/common/StatCard';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
-import { formatCurrency, formatDate } from '../../utils/helpers';
+import { formatCurrency, formatCurrencyCompact, formatDate } from '../../utils/helpers';
 
 const OperationsDashboard = () => {
   const navigate = useNavigate();
@@ -56,7 +56,7 @@ const OperationsDashboard = () => {
         <StatCard label="Active Loans" value={activeLoans} icon="✅" type="success" />
         <StatCard
           label="Total Sanctioned"
-          value={formatCurrency(totalSanctioned)}
+          value={formatCurrencyCompact(totalSanctioned)}
           icon="💸"
         />
         <StatCard label="NPA Accounts" value={npaLoans} icon="⚠️" type="danger" />

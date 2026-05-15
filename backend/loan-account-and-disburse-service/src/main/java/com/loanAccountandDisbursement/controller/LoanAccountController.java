@@ -33,6 +33,14 @@ public class LoanAccountController {
         return service.getAllLoans();
     }
 
+    // Loan accounts belonging to a single customer. Powers the customer's
+    // "My Loans" page; also useful to branch / ops / approver when reviewing
+    // a customer's history.
+    @GetMapping("/customer/{customerId}")
+    public List<LoanAccount> getLoansByCustomer(@PathVariable Long customerId) {
+        return service.getLoansByCustomer(customerId);
+    }
+
     @GetMapping("/{id}")
     public LoanAccount getLoan(@PathVariable Long id) {
 

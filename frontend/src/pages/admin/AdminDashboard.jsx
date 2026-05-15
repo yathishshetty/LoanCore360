@@ -6,7 +6,7 @@ import { applicationApi } from '../../api/applicationApi';
 import { productApi } from '../../api/productApi';
 import StatCard from '../../components/common/StatCard';
 import Loader from '../../components/common/Loader';
-import { formatCurrency } from '../../utils/helpers';
+import { formatCurrency, formatCurrencyCompact } from '../../utils/helpers';
 import { APPLICATION_STATUS } from '../../utils/constants';
 
 const AdminDashboard = () => {
@@ -62,7 +62,7 @@ const AdminDashboard = () => {
         />
         <StatCard
           label="Total Disbursed"
-          value={formatCurrency(portfolio?.totalDisbursedAmount ?? portfolio?.totalDisbursed ?? 0)}
+          value={formatCurrencyCompact(portfolio?.totalDisbursedAmount ?? portfolio?.totalDisbursed ?? 0)}
           icon="💸"
         />
         <StatCard
@@ -78,7 +78,7 @@ const AdminDashboard = () => {
         <StatCard label="Pending Approvals" value={pendingCount} icon="⏳" type="warning" />
         <StatCard
           label="Total Loan Value"
-          value={formatCurrency(portfolio?.totalSanctionedAmount ?? portfolio?.totalLoanAmount ?? 0)}
+          value={formatCurrencyCompact(portfolio?.totalSanctionedAmount ?? portfolio?.totalLoanAmount ?? 0)}
           icon="💰"
         />
         <StatCard
@@ -93,16 +93,16 @@ const AdminDashboard = () => {
         <h3 className="card-title">Quick Actions</h3>
         <div className="flex gap-2" style={{ flexWrap: 'wrap' }}>
           <button className="btn btn-primary" onClick={() => navigate('/admin/products')}>
-            🏦 Manage Products
+            Manage Products
           </button>
           <button className="btn btn-primary" onClick={() => navigate('/admin/users')}>
-            👤 Manage Users
+            Manage Users
           </button>
           <button className="btn btn-primary" onClick={() => navigate('/admin/reports')}>
-            📊 View Reports
+            View Reports
           </button>
           <button className="btn btn-primary" onClick={() => navigate('/admin/audit-logs')}>
-            🔍 Audit Logs
+            Audit Logs
           </button>
         </div>
       </div>

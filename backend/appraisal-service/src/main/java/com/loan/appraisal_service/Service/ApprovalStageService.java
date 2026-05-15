@@ -1,9 +1,7 @@
 package com.loan.appraisal_service.Service;
 
-import com.loan.appraisal_service.client.NotificationClient;
 import com.loan.appraisal_service.dto.ApprovalResponse;
 import com.loan.appraisal_service.dto.InternalStatusUpdateRequest;
-import com.loan.appraisal_service.dto.NotificationRequest;
 import com.loan.appraisal_service.entity.ApprovalStage;
 import com.loan.appraisal_service.enums.Decision;
 import com.loan.appraisal_service.exception.InvalidDecisionException;
@@ -14,6 +12,8 @@ import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -27,16 +27,13 @@ public class ApprovalStageService {
     private final ApprovalStageRepository approvalStageRepository;
     private final RestClient restClient;
     private final LoadBalancerClient loadBalancerClient;
-    private final NotificationClient notificationClient;
 
     public ApprovalStageService(ApprovalStageRepository approvalStageRepository,
                                 RestClient restClient,
-                                LoadBalancerClient loadBalancerClient,
-                                NotificationClient notificationClient) {
+                                LoadBalancerClient loadBalancerClient) {
         this.approvalStageRepository = approvalStageRepository;
         this.restClient = restClient;
         this.loadBalancerClient = loadBalancerClient;
-        this.notificationClient = notificationClient;
     }
 
     private String resolveBaseUrl(String serviceId) {
@@ -45,22 +42,38 @@ public class ApprovalStageService {
         return instance.getUri().toString();
     }
 
-    private Long fetchCustomerUserId(Long applicationId) {
-        try {
-            String baseUrl = resolveBaseUrl("loancore360-m22");
-            return restClient.get()
-                    .uri(baseUrl + "/api/v1/applications/internal/"
-                            + applicationId + "/customer-user-id")
-                    .header("X-User-Id", "0")
-                    .header("X-Role", "ADMIN")
-                    .header("X-Username", "appraisal-service")
-                    .retrieve()
-                    .body(Long.class);
-        } catch (Exception e) {
-            log.warn("Failed to fetch customer userId for application {}: {}",
-                    applicationId, e.getMessage());
-            return null;
-        }
+    /**
+     * Reads the JWT off the inbound request so we can forward it on any
+     * outbound RestClient call. Returns null when no servlet request is in
+     * scope (e.g. an async or scheduled task) — callers should fall back
+     * gracefully in that case.
+     */
+    private String currentBearerToken() {
+        ServletRequestAttributes attrs =
+                (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+        if (attrs == null) return null;
+        String h = attrs.getRequest().getHeader("Authorization");
+        return (h != null && !h.isBlank()) ? h : null;
+    }
+
+    /**
+     * Calls loan-app-mngmt-service's internal status-update endpoint with the
+     * caller's JWT forwarded. The downstream's GatewayHeaderFilter parses the
+     * token and reconstructs the SecurityContext as the original user — which
+     * is essential so the downstream notification (also a service-to-service
+     * Feign hop) carries the same identity and isn't 401'd by
+     * notification-service.
+     */
+    private void patchInternalStatus(Long applicationId, String status, String remarks) {
+        String baseUrl = resolveBaseUrl("loancore360-m22");
+        String bearer = currentBearerToken();
+        var spec = restClient.patch()
+                .uri(baseUrl + "/api/v1/applications/internal/"
+                        + applicationId + "/status");
+        if (bearer != null) spec = spec.header("Authorization", bearer);
+        spec.body(new InternalStatusUpdateRequest(status, remarks))
+                .retrieve()
+                .toBodilessEntity();
     }
 
     @Transactional
@@ -90,59 +103,31 @@ public class ApprovalStageService {
             saved = approvalStageRepository.save(stage);
         }
 
+        // For every terminal decision (Approved / Rejected / SentBack) we just
+        // flip the loan application's status through loan-app-mngmt-service's
+        // internal endpoint. That service is the single source of truth for
+        // status-change notifications to the customer — it picks the right
+        // message per status (APPROVED / REJECTED / DRAFT) and includes the
+        // approver's remarks where relevant. We do NOT send a parallel
+        // notification from here; that's what caused the duplicate
+        // "approved by the branch officer" message in the bell.
         if (saved.getDecision() == Decision.Approved) {
             try {
-                String baseUrl = resolveBaseUrl("loancore360-m22");
-                restClient.patch()
-                        .uri(baseUrl + "/api/v1/applications/internal/"
-                                + saved.getApplicationId() + "/status")
-                        .header("X-User-Id", "0")
-                        .header("X-Role", "ADMIN")
-                        .header("X-Username", "appraisal-service")
-                        .body(new InternalStatusUpdateRequest("APPROVED",
-                                "Auto-approved based on appraisal decision"))
-                        .retrieve()
-                        .toBodilessEntity();
+                patchInternalStatus(saved.getApplicationId(), "APPROVED",
+                        "Approved by credit approver");
                 log.info("Application {} moved to APPROVED", saved.getApplicationId());
             } catch (Exception e) {
                 log.warn("Failed to auto-update application {} to APPROVED: {}",
                         saved.getApplicationId(), e.getMessage());
             }
-            try {
-                Long customerUserId = fetchCustomerUserId(saved.getApplicationId());
-                if (customerUserId != null) {
-                    notificationClient.sendNotification(new NotificationRequest(
-                            customerUserId,
-                            saved.getApplicationId(),
-                            "Your loan application #" + saved.getApplicationId()
-                                    + " has been approved by the branch officer.",
-                            "APPROVAL",
-                            "APPROVED"
-                    ));
-                }
-            } catch (Exception e) {
-                log.warn("Notification failed for approval decision: {}", e.getMessage());
-            }
 
         } else if (saved.getDecision() == Decision.SentBack) {
-            // "Return for More Info" — flip the application back to DRAFT so
-            // ownership returns to the customer. loan-app-mngmt-service's
-            // updateApplicationStatusInternal handles the customer notification
-            // (with the approver's remarks attached), so we don't duplicate it.
+            // "Return for More Info" → DRAFT; ownership returns to the customer.
             try {
-                String baseUrl = resolveBaseUrl("loancore360-m22");
-                restClient.patch()
-                        .uri(baseUrl + "/api/v1/applications/internal/"
-                                + saved.getApplicationId() + "/status")
-                        .header("X-User-Id", "0")
-                        .header("X-Role", "ADMIN")
-                        .header("X-Username", "appraisal-service")
-                        .body(new InternalStatusUpdateRequest("DRAFT",
-                                (saved.getNotes() != null && !saved.getNotes().isBlank())
-                                    ? saved.getNotes()
-                                    : "Please review and resubmit with additional info."))
-                        .retrieve()
-                        .toBodilessEntity();
+                String reason = (saved.getNotes() != null && !saved.getNotes().isBlank())
+                        ? saved.getNotes()
+                        : "Please review and resubmit with additional info.";
+                patchInternalStatus(saved.getApplicationId(), "DRAFT", reason);
                 log.info("Application {} moved back to DRAFT (returned for more info)",
                         saved.getApplicationId());
             } catch (Exception e) {
@@ -152,36 +137,14 @@ public class ApprovalStageService {
 
         } else if (saved.getDecision() == Decision.Rejected) {
             try {
-                String baseUrl = resolveBaseUrl("loancore360-m22");
-                restClient.patch()
-                        .uri(baseUrl + "/api/v1/applications/internal/"
-                                + saved.getApplicationId() + "/status")
-                        .header("X-User-Id", "0")
-                        .header("X-Role", "ADMIN")
-                        .header("X-Username", "appraisal-service")
-                        .body(new InternalStatusUpdateRequest("REJECTED",
-                                "Auto-rejected based on appraisal decision"))
-                        .retrieve()
-                        .toBodilessEntity();
+                String reason = (saved.getNotes() != null && !saved.getNotes().isBlank())
+                        ? saved.getNotes()
+                        : "Rejected by credit approver";
+                patchInternalStatus(saved.getApplicationId(), "REJECTED", reason);
                 log.info("Application {} moved to REJECTED", saved.getApplicationId());
             } catch (Exception e) {
                 log.warn("Failed to auto-update application {} to REJECTED: {}",
                         saved.getApplicationId(), e.getMessage());
-            }
-            try {
-                Long customerUserId = fetchCustomerUserId(saved.getApplicationId());
-                if (customerUserId != null) {
-                    notificationClient.sendNotification(new NotificationRequest(
-                            customerUserId,
-                            saved.getApplicationId(),
-                            "Your loan application #" + saved.getApplicationId()
-                                    + " has been rejected by the branch officer.",
-                            "APPROVAL",
-                            "REJECTED"
-                    ));
-                }
-            } catch (Exception e) {
-                log.warn("Notification failed for rejection decision: {}", e.getMessage());
             }
         }
 

@@ -25,7 +25,7 @@ const Repayments = () => {
     if (!id) return;
     setLoading(true);
     try {
-      const data = await repaymentApi.getByLoan(id);
+      const data = await repaymentApi.getRepayments(id);
       setRepayments(data || []);
     } catch {
       setRepayments([]);
@@ -50,9 +50,9 @@ const Repayments = () => {
     }
     setPaying(true);
     try {
-      // RepaymentRequest fields
-      await repaymentApi.create({
-        loanAccountId: parseInt(loanAccountId, 10),
+      // repaymentApi.recordRepayment(loanAccountId, {...rest}) — the helper
+      // merges loanAccountId into the body, so we don't include it here.
+      await repaymentApi.recordRepayment(parseInt(loanAccountId, 10), {
         amount: parseFloat(formData.amount),
         paidDate: formData.paidDate,
         mode: formData.mode,
@@ -60,7 +60,7 @@ const Repayments = () => {
         referenceNo: formData.referenceNo,
         remarks: formData.remarks,
       });
-      toast.success('Payment recorded successfully!');
+      toast.success('Payment recorded');
       setFormData({
         ...formData,
         amount: '',
@@ -170,7 +170,7 @@ const Repayments = () => {
             />
           </div>
           <button type="submit" className="btn btn-primary" disabled={paying}>
-            {paying ? 'Processing...' : '💳 Pay Now'}
+            {paying ? 'Processing…' : 'Pay Now'}
           </button>
         </form>
       </div>
@@ -182,7 +182,7 @@ const Repayments = () => {
         ) : !loanAccountId ? (
           <p className="text-muted">Enter a loan account ID to view payment history.</p>
         ) : repayments.length === 0 ? (
-          <EmptyState icon="💳" title="No payments yet" />
+          <EmptyState title="No payments yet" />
         ) : (
           <div className="table-container">
             <table className="table">

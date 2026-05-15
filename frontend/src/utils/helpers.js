@@ -7,6 +7,46 @@ export const formatCurrency = (amount, currency = 'INR') => {
   }).format(amount);
 };
 
+/**
+ * Compact INR formatter for KPI tiles and headlines.
+ *
+ * Precision-aware — we only shorten to L/Cr when the value is large enough
+ * that the rounded display isn't misleading. ₹1,00,023 (just over a lakh)
+ * stays as ₹1,00,023 instead of rounding down to "₹1 L".
+ *
+ *      0 – 9,99,999          →  ₹9,99,999          (full INR, no decimals)
+ *     10,00,000 – 99,99,999  →  ₹15.5 L            (1 decimal)
+ *     1 Cr +                 →  ₹12.5 Cr           (1 decimal)
+ *
+ * The 10 lakh threshold is the point where the L abbreviation starts saving
+ * meaningful width without sacrificing fidelity.
+ */
+export const formatCurrencyCompact = (amount) => {
+  if (amount == null || isNaN(amount)) return '-';
+  const n = Number(amount);
+  const sign = n < 0 ? '-' : '';
+  const abs = Math.abs(n);
+
+  const trimDecimal = (val) => {
+    // 1 decimal place; strip trailing ".0" so 15.0 → "15".
+    const s = val.toFixed(1);
+    return s.endsWith('.0') ? s.slice(0, -2) : s;
+  };
+
+  if (abs >= 1_00_00_000) {
+    return `${sign}₹${trimDecimal(abs / 1_00_00_000)} Cr`;
+  }
+  if (abs >= 10_00_000) {
+    return `${sign}₹${trimDecimal(abs / 1_00_000)} L`;
+  }
+  // Below 10 lakhs — full INR with comma grouping, no decimals.
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0,
+  }).format(n);
+};
+
 // Normalize various backend timestamp shapes into something Date can parse.
 // identity-service serializes LocalDateTime as "2026-05-11 - 19:09:14.26"
 // (space-dash-space between date and time). Most others send ISO 8601.

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
+import { Bell, ChevronDown, User as UserIcon, LogOut } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ROLE_LABELS } from '../../utils/constants';
 import { notificationApi } from '../../api/notificationApi';
@@ -55,12 +56,17 @@ const Topbar = () => {
   return (
     <header className="topbar">
       <div className="topbar-left">
-        <h2 className="topbar-greeting">Welcome back, {user?.username} 👋</h2>
+        <h2 className="topbar-greeting">Welcome back, {user?.username}</h2>
         <span className="topbar-role">{ROLE_LABELS[user?.role] || user?.role}</span>
       </div>
       <div className="topbar-right">
-        <button className="icon-btn" onClick={() => navigate('/notifications')} title="Notifications">
-          🔔
+        <button
+          className="icon-btn"
+          onClick={() => navigate('/notifications')}
+          title="Notifications"
+          aria-label="Notifications"
+        >
+          <Bell size={20} strokeWidth={1.8} />
           {unreadCount > 0 && <span className="notif-badge">{unreadCount}</span>}
         </button>
         <div className="user-menu">
@@ -70,16 +76,18 @@ const Topbar = () => {
               <div className="user-name">{user?.username}</div>
               <div className="user-email">{ROLE_LABELS[user?.role] || user?.role}</div>
             </div>
-            <span style={{ fontSize: '12px' }}>▼</span>
+            <ChevronDown size={14} strokeWidth={2} />
           </button>
           {showMenu && (
             <div className="user-dropdown">
               <button onClick={() => { setShowMenu(false); navigate('/profile'); }}>
-                👤 Profile
+                <UserIcon size={16} strokeWidth={1.8} />
+                <span>Profile</span>
               </button>
               <hr />
               <button onClick={handleLogout} className="logout">
-                🚪 Logout
+                <LogOut size={16} strokeWidth={1.8} />
+                <span>Logout</span>
               </button>
             </div>
           )}

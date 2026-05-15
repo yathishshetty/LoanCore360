@@ -9,19 +9,23 @@ import { toast } from 'react-toastify';
 
 const Disbursements = () => {
   const [loans, setLoans] = useState([]);
+  const [recent, setRecent] = useState([]);          // bank-wide history
   const [selectedLoan, setSelectedLoan] = useState(null);
-  const [disbursements, setDisbursements] = useState([]);
+  const [disbursements, setDisbursements] = useState([]); // selected loan's history
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [formData, setFormData] = useState({ amount: '', mode: 'NEFT' });
 
   const fetch = async () => {
     try {
-      // Backend doesn't filter by query param; pull all and filter client-side.
-      // Status is UPPERCASE on the backend (ACTIVE/CLOSED/NPA).
-      const data = await loanAccountApi.getAll();
-      const list = Array.isArray(data) ? data : (data?.content || []);
-      setLoans(list.filter((l) => l.status === 'ACTIVE'));
+      const [accountsData, recentData] = await Promise.all([
+        loanAccountApi.getAll().catch(() => []),
+        loanAccountApi.getDisbursements().catch(() => []),
+      ]);
+      const accounts = Array.isArray(accountsData) ? accountsData : (accountsData?.content || []);
+      const history  = Array.isArray(recentData)   ? recentData   : (recentData?.content   || []);
+      setLoans(accounts.filter((l) => l.status === 'ACTIVE'));
+      setRecent(history);
     } catch {
       // handled by axios interceptor
     } finally {
@@ -36,8 +40,8 @@ const Disbursements = () => {
   const viewDisbursements = async (loan) => {
     setSelectedLoan(loan);
     try {
-      const data = await loanAccountApi.getDisbursements(loan.loanAccountId);
-      setDisbursements(data || []);
+      const data = await loanAccountApi.getDisbursementsByLoan(loan.loanAccountId);
+      setDisbursements(Array.isArray(data) ? data : (data?.content || []));
     } catch {
       setDisbursements([]);
     }
@@ -74,7 +78,7 @@ const Disbursements = () => {
       </div>
 
       {loans.length === 0 ? (
-        <EmptyState icon="💸" title="No active loans" />
+        <EmptyState title="No active loans" />
       ) : (
         <div className="card">
           <h3 className="card-title">Active Loan Accounts</h3>
@@ -153,6 +157,38 @@ const Disbursements = () => {
                 {disbursements.map((d) => (
                   <tr key={d.disbursementId}>
                     <td>#{d.disbursementId}</td>
+                    <td>{formatCurrency(d.amount)}</td>
+                    <td>{formatDate(d.disbursementDate)}</td>
+                    <td>{d.mode}</td>
+                    <td><Badge status={d.status} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {recent.length > 0 && (
+        <div className="card">
+          <h3 className="card-title">Recent Disbursements (bank-wide)</h3>
+          <div className="table-container">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Disbursement #</th>
+                  <th>Loan A/c</th>
+                  <th>Amount</th>
+                  <th>Date</th>
+                  <th>Mode</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recent.slice(0, 20).map((d) => (
+                  <tr key={d.disbursementId}>
+                    <td>#{d.disbursementId}</td>
+                    <td>{d.loanAccountId ? `#${d.loanAccountId}` : '—'}</td>
                     <td>{formatCurrency(d.amount)}</td>
                     <td>{formatDate(d.disbursementDate)}</td>
                     <td>{d.mode}</td>

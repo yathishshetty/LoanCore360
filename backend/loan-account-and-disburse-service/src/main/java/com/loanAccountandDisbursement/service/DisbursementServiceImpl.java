@@ -200,4 +200,36 @@ public class DisbursementServiceImpl implements DisbursementService {
 
         disbursementRepo.save(dis);
     }
+
+    @Override
+    public java.util.List<DisbursementDTO> getAllDisbursements() {
+        return disbursementRepo.findAll(
+                org.springframework.data.domain.Sort.by(
+                        org.springframework.data.domain.Sort.Direction.DESC, "disbursementDate"))
+                .stream()
+                .map(this::toDto)
+                .toList();
+    }
+
+    @Override
+    public java.util.List<DisbursementDTO> getDisbursementsForLoan(Long loanAccountId) {
+        LoanAccount loan = loanRepo.findById(loanAccountId)
+                .orElseThrow(() -> new ResourceNotFoundException("Loan not found: " + loanAccountId));
+        return disbursementRepo.findByLoanAccount(loan).stream()
+                .sorted((a, b) -> b.getDisbursementDate().compareTo(a.getDisbursementDate()))
+                .map(this::toDto)
+                .toList();
+    }
+
+    /** Disbursement entity → DTO. Field-by-field; LoanAccount is flattened to its id. */
+    private DisbursementDTO toDto(Disbursement d) {
+        DisbursementDTO dto = new DisbursementDTO();
+        dto.setDisbursementId(d.getDisbursementId());
+        dto.setLoanAccountId(d.getLoanAccount() != null ? d.getLoanAccount().getLoanAccountId() : null);
+        dto.setAmount(d.getAmount());
+        dto.setDisbursementDate(d.getDisbursementDate());
+        dto.setMode(d.getMode() != null ? d.getMode().name() : null);
+        dto.setStatus(d.getStatus() != null ? d.getStatus().name() : null);
+        return dto;
+    }
 }

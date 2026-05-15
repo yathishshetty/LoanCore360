@@ -4,6 +4,7 @@ import com.loanAccountandDisbursement.client.LoanApplicationClient;
 import com.loanAccountandDisbursement.client.LoanServicingClient;
 import com.loanAccountandDisbursement.dto.LoanAccountDTO;
 import com.loanAccountandDisbursement.dto.LoanAppApiResponse;
+import com.loanAccountandDisbursement.dto.LoanAppListApiResponse;
 import com.loanAccountandDisbursement.dto.LoanAppResponse;
 import com.loanAccountandDisbursement.dto.ScheduleItem;
 import com.loanAccountandDisbursement.entity.LoanAccount;
@@ -96,6 +97,52 @@ public class LoanAccountServiceImpl implements LoanAccountService {
     @Override
     public List<LoanAccount> getAllLoans() {
         List<LoanAccount> loans = loanRepo.findAll();
+        loans.forEach(loan -> {
+            enrichCustomerName(loan);
+            enrichOutstanding(loan);
+        });
+        return loans;
+    }
+
+    /**
+     * Resolve every loan account that belongs to a customer.
+     *
+     * LoanAccount itself only stores applicationId, not customerId — so we
+     * bounce through loan-app-mngmt-service: fetch the customer's
+     * applications, take their IDs, then read every LoanAccount whose
+     * applicationId is in that set. One Feign hop, one IN-query, no N+1.
+     *
+     * Returns an empty list if the customer has no applications, no loans,
+     * or if the cross-service call fails (we log; we don't blow up the
+     * caller).
+     */
+    @Override
+    public List<LoanAccount> getLoansByCustomer(Long customerId) {
+        List<Long> applicationIds;
+        try {
+            LoanAppListApiResponse resp =
+                    loanApplicationClient.getApplicationsByCustomer(customerId);
+            if (resp == null || resp.getData() == null) {
+                return List.of();
+            }
+            applicationIds = resp.getData().stream()
+                    .map(LoanAppResponse::getApplicationId)
+                    .filter(java.util.Objects::nonNull)
+                    .toList();
+        } catch (FeignException.NotFound nf) {
+            // No applications for this customer — perfectly normal first-time state.
+            return List.of();
+        } catch (FeignException fe) {
+            log.warn("Failed to fetch applications for customer {}: {}",
+                    customerId, fe.getMessage());
+            return List.of();
+        }
+
+        if (applicationIds.isEmpty()) {
+            return List.of();
+        }
+
+        List<LoanAccount> loans = loanRepo.findByApplicationIdIn(applicationIds);
         loans.forEach(loan -> {
             enrichCustomerName(loan);
             enrichOutstanding(loan);

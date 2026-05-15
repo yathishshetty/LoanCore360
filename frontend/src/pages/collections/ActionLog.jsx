@@ -17,7 +17,7 @@ const ActionLog = () => {
     }
     setLoading(true);
     try {
-      const data = await collectionsApi.getHistory(loanId);
+      const data = await collectionsApi.getActions(loanId);
       setActions(data || []);
     } catch {
       setActions([]);
@@ -82,7 +82,7 @@ const ActionLog = () => {
           </div>
         </div>
       ) : (
-        loanId && !loading && <EmptyState icon="📞" title="No actions recorded" />
+        loanId && !loading && <EmptyState title="No actions recorded" />
       )}
     </div>
   );

@@ -579,17 +579,20 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
         // that includes the approver's remarks (passed in InternalStatusUpdateRequest).
         try {
             if (customerUserId != null) {
+                String reason = (request.remarks() != null && !request.remarks().isBlank())
+                        ? request.remarks() : null;
                 String msg = switch (next) {
                     case UNDER_REVIEW -> "Your loan application #" + id
-                            + " is now under review.";
+                            + " is now under review by the credit approver.";
                     case APPROVED -> "Congratulations! Your loan application #"
-                            + id + " has been approved.";
+                            + id + " has been approved by the credit approver."
+                            + (reason != null ? " Remarks: " + reason : "");
                     case REJECTED -> "Your loan application #" + id
-                            + " has been rejected.";
+                            + " has been rejected by the credit approver."
+                            + (reason != null ? " Reason: " + reason : "");
                     case DRAFT -> "Your loan application #" + id
-                            + " was returned for more info. "
-                            + (request.remarks() != null && !request.remarks().isBlank()
-                                ? request.remarks()
+                            + " was returned for more info by the credit approver. "
+                            + (reason != null ? reason
                                 : "Please review and resubmit with additional info.");
                     default -> null;
                 };
