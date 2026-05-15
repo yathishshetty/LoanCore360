@@ -38,6 +38,15 @@ public class SecurityConfig {
                         // ADMIN + OPERATIONS read for oversight and reconciliation
                         .requestMatchers(HttpMethod.POST,
                                 "/loanaccount/**").hasRole("OPERATIONS")
+                        // Customer can ONLY view their own loans via the
+                        // customer-scoped endpoint. Ownership is enforced
+                        // downstream in loan-app-mngmt-service (JWT propagates
+                        // through Feign; getApplicationsByCustomer checks
+                        // customer.userId == requesting userId). This matcher
+                        // must come BEFORE the broader /loanaccount/** rule so
+                        // the narrower grant wins.
+                        .requestMatchers(HttpMethod.GET,
+                                "/loanaccount/customer/**").hasAnyRole("OPERATIONS", "ADMIN", "CUSTOMER")
                         .requestMatchers(HttpMethod.GET,
                                 "/loanaccount/**").hasAnyRole("OPERATIONS", "ADMIN")
                         // Status updates - OPERATIONS manages lifecycle

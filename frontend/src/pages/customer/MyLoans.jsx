@@ -17,6 +17,14 @@ const MyLoans = () => {
   const [loading, setLoading] = useState(true);
   const [selectedLoan, setSelectedLoan] = useState(null);
   const [schedule, setSchedule] = useState([]);
+  // Track schedule fetch state separately so we can distinguish:
+  //   "loading"  - still waiting on the API
+  //   "ok"       - call returned successfully (schedule may or may not be empty)
+  //   "forbidden" - 403 (permission misconfigured)
+  //   "missing"  - 404 (backend confirms no schedule exists)
+  //   "error"    - 5xx / network / anything else
+  // Without this, every failure showed the same "not generated yet" message.
+  const [scheduleState, setScheduleState] = useState('ok');
 
   const fetchLoans = useCallback(async () => {
     if (!customerId) {
@@ -69,15 +77,27 @@ const MyLoans = () => {
   const viewSchedule = async (loan) => {
     setSelectedLoan(loan);
     setSchedule([]);
+    setScheduleState('loading');
     // No loanAccountId means this row is just an approved application that
     // hasn't been disbursed yet - there's no schedule to fetch. The modal
     // will explain that to the customer instead of showing "empty".
-    if (!loan.loanAccountId) return;
+    if (!loan.loanAccountId) {
+      setScheduleState('ok');
+      return;
+    }
     try {
       const data = await scheduleApi.getByLoan(loan.loanAccountId);
-      setSchedule(data || []);
-    } catch {
-      setSchedule([]);
+      setSchedule(Array.isArray(data) ? data : []);
+      setScheduleState('ok');
+    } catch (err) {
+      const status = err?.response?.status;
+      if (status === 403) {
+        setScheduleState('forbidden');
+      } else if (status === 404) {
+        setScheduleState('missing');
+      } else {
+        setScheduleState('error');
+      }
     }
   };
 
@@ -166,11 +186,24 @@ const MyLoans = () => {
         title={`EMI Schedule - ${selectedLoan?.loanNumber || 'Loan'}`}
         size="lg"
       >
-        {schedule.length === 0 ? (
+        {scheduleState === 'loading' ? (
+          <Loader />
+        ) : scheduleState === 'forbidden' ? (
+          <p className="text-muted">
+            You don't have permission to view this schedule yet. This usually
+            means the loan-servicing service needs a restart so the new
+            customer-read permission is picked up. Try again in a minute.
+          </p>
+        ) : scheduleState === 'error' ? (
+          <p className="text-muted">
+            Couldn't load the schedule right now. Please try again, or contact
+            your branch officer if the problem persists.
+          </p>
+        ) : schedule.length === 0 ? (
           <p className="text-muted">
             {selectedLoan && isPlaceholder(selectedLoan)
               ? 'This application has been approved but not yet disbursed by the operations team. The EMI schedule will appear here once the loan is booked.'
-              : 'The schedule for this loan has not been generated yet. Please contact your branch officer.'}
+              : 'No EMI schedule exists for this loan yet. Schedules are generated automatically when Operations records a disbursement; if your loan was just disbursed, give it a moment and try again. If the issue persists, please contact your branch officer.'}
           </p>
         ) : (
           <div className="table-container">

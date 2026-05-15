@@ -51,16 +51,6 @@ const OpsRepayments = () => {
     }
   };
 
-  const generateSchedule = async () => {
-    try {
-      await repaymentApi.generateSchedule(selected.loanAccountId);
-      toast.success('Schedule generated');
-      loadDetails(selected);
-    } catch {
-      // handled
-    }
-  };
-
   const handleRepay = async (e) => {
     e.preventDefault();
     try {
@@ -132,21 +122,29 @@ const OpsRepayments = () => {
             <div className="flex-between mb-4">
               <h3 className="card-title">EMI Schedule - {selected.loanNumber}</h3>
               <div className="flex gap-2">
-                {schedule.length === 0 && (
-                  <button className="btn btn-outline btn-sm" onClick={generateSchedule}>
-                    Generate Schedule
-                  </button>
-                )}
                 <button
                   className="btn btn-primary btn-sm"
                   onClick={() => setShowRepay(true)}
+                  disabled={schedule.length === 0}
+                  title={
+                    schedule.length === 0
+                      ? 'No schedule yet - record a disbursement first to generate the EMI schedule'
+                      : 'Record an EMI repayment against this schedule'
+                  }
                 >
                   Record Repayment
                 </button>
               </div>
             </div>
             {schedule.length === 0 ? (
-              <p className="text-muted">No schedule. Click "Generate Schedule" above.</p>
+              <p className="text-muted">
+                No EMI schedule for this loan yet. Schedules are generated
+                automatically on the loan-servicing side the moment Operations
+                records a disbursement. If you've just disbursed, give it a
+                moment and refresh; if you still don't see one, the disbursement
+                likely failed to fire the schedule-generation Feign call -
+                check the loan-account-and-disburse-service logs.
+              </p>
             ) : (
               <div className="table-container">
                 <table className="table">

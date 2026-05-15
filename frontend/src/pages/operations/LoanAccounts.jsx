@@ -55,13 +55,34 @@ const LoanAccounts = () => {
 
   const handleCreate = async (e) => {
     e.preventDefault();
+    // Hard guard: if any of the inherited fields didn't load (e.g. the product
+    // has no active interest rule, or the rules fetch failed silently), we must
+    // NOT submit - the backend would persist a loan account with null fields,
+    // and disbursement would later NPE trying to generate the EMI schedule.
+    const rate = parseFloat(formData.interestRate);
+    const amount = parseFloat(formData.sanctionedAmount);
+    const tenure = parseInt(formData.tenureMonths);
+    if (!Number.isFinite(rate) || rate <= 0) {
+      toast.error('Interest rate could not be fetched from the product. '
+        + 'Check that the loan product has an active interest rule, then '
+        + 're-select the application.');
+      return;
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
+      toast.error('Sanctioned amount is missing on the application.');
+      return;
+    }
+    if (!Number.isFinite(tenure) || tenure <= 0) {
+      toast.error('Tenure is missing on the application.');
+      return;
+    }
     try {
       await loanAccountApi.create({
         ...formData,
         applicationId: parseInt(formData.applicationId),
-        sanctionedAmount: parseFloat(formData.sanctionedAmount),
-        interestRate: parseFloat(formData.interestRate),
-        tenureMonths: parseInt(formData.tenureMonths),
+        sanctionedAmount: amount,
+        interestRate: rate,
+        tenureMonths: tenure,
         emiAmount: emi,
       });
       toast.success('Loan account created successfully');
@@ -127,7 +148,7 @@ const LoanAccounts = () => {
                   <td>{formatDate(l.startDate)}</td>
                   <td><Badge status={l.status} /></td>
                   <td>
-                    {l.status === 'Active' && (
+                    {l.status === 'ACTIVE' && (
                       <button
                         className="btn btn-danger btn-sm"
                         onClick={() => handleClose(l.loanAccountId)}
@@ -191,10 +212,17 @@ const LoanAccounts = () => {
                     const active = list.find((r) => !r.effectiveTo) || list[0];
                     if (active?.rate != null) {
                       setFormData((d) => ({ ...d, interestRate: String(active.rate) }));
+                    } else {
+                      // Loud, visible failure - silently empty rate is exactly how
+                      // we ended up with a NULL interestRate on the loan account
+                      // and a failed schedule-generation downstream.
+                      toast.error('This loan product has no active interest '
+                        + 'rule configured. Ask Admin to add an interest rule '
+                        + 'on the product before creating the loan account.');
                     }
                   } catch {
-                    // non-fatal - user will see empty rate and the read-only field
-                    // tells them it'll be set from product config
+                    toast.error('Could not fetch the product interest rule. '
+                      + 'Cannot create a loan account without a rate.');
                   }
                 }
               }}

@@ -11,7 +11,6 @@ const BUCKET_META = {
 
 const SyncStatus = () => {
   const [loanId, setLoanId] = useState('');
-  const [dpd, setDpd] = useState('');
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
 
@@ -24,9 +23,9 @@ const SyncStatus = () => {
     setLoading(true);
     setResult(null);
     try {
-      // Backend computes DPD and bucket from the repayment schedule - we
-      // don't pass DPD over the wire. The form field stays as a hint /
-      // expectation, but the source of truth is the schedule on disk.
+      // Backend reads the loan's repayment schedule and computes DPD itself
+      // from the oldest unpaid installment's due date. There is no manual
+      // DPD override - this page only asks for the loan id.
       const data = await collectionsApi.updateBucket(loanId);
       setResult(data);
       toast.success('Delinquency status synced');
@@ -52,7 +51,7 @@ const SyncStatus = () => {
       </div>
 
       <div className="card" style={{ maxWidth: 480 }}>
-        <h3 className="card-title">Enter DPD Details</h3>
+        <h3 className="card-title">Recalculate Delinquency</h3>
         <form onSubmit={handleSync}>
           <div className="form-group">
             <label className="form-label">Loan Account ID *</label>
@@ -65,21 +64,10 @@ const SyncStatus = () => {
               required
               min="1"
             />
-          </div>
-          <div className="form-group">
-            <label className="form-label">Days Past Due (DPD) *</label>
-            <input
-              type="number"
-              className="form-control"
-              placeholder="e.g. 45"
-              value={dpd}
-              onChange={(e) => setDpd(e.target.value)}
-              required
-              min="0"
-            />
             <small style={{ color: '#64748b' }}>
-              0-30 → Bucket 0-30 &nbsp;|&nbsp; 31-60 → Bucket 31-60 &nbsp;|&nbsp;
-              61-90 → Bucket 61-90 &nbsp;|&nbsp; 91+ → Bucket 90+ (NPA)
+              DPD and bucket are computed server-side from the loan's repayment
+              schedule. Bucket bands: 0-30, 31-60, 61-90 stay ACTIVE; 90+ flips
+              to NPA.
             </small>
           </div>
           <button type="submit" className="btn btn-primary" disabled={loading}>

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, Check } from 'lucide-react';
 import { collectionsApi } from '../../api/collectionsApi';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
@@ -15,7 +15,7 @@ const OverdueAccounts = () => {
   const [selected, setSelected] = useState(null);
   const [showAction, setShowAction] = useState(false);
   const [formData, setFormData] = useState({
-    actionType: 'Call',
+    actionType: 'CALL',
     notes: '',
   });
 
@@ -43,7 +43,22 @@ const OverdueAccounts = () => {
       });
       toast.success('Action recorded');
       setShowAction(false);
-      setFormData({ actionType: 'Call', notes: '' });
+      setFormData({ actionType: 'CALL', notes: '' });
+      fetch();
+    } catch {
+      // handled
+    }
+  };
+
+  const handleResolve = async (loanId) => {
+    if (!window.confirm(
+      `Mark loan #${loanId} as resolved? This clears the delinquency record and returns the account to current.`
+    )) {
+      return;
+    }
+    try {
+      await collectionsApi.resolve(loanId);
+      toast.success(`Loan #${loanId} marked resolved.`);
       fetch();
     } catch {
       // handled
@@ -108,16 +123,27 @@ const OverdueAccounts = () => {
                     </td>
                     <td>{formatCurrency(a.overdueAmount || 0)}</td>
                     <td>-</td>
-                    <td>
-                      <button
-                        className="btn btn-primary btn-sm"
-                        onClick={() => {
-                          setSelected(a);
-                          setShowAction(true);
-                        }}
-                      >
-                        Record Action
-                      </button>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      <div style={{ display: 'inline-flex', gap: 6 }}>
+                        <button
+                          className="btn btn-primary btn-sm"
+                          onClick={() => {
+                            setSelected(a);
+                            setShowAction(true);
+                          }}
+                        >
+                          Record Action
+                        </button>
+                        <button
+                          className="btn btn-success btn-sm"
+                          onClick={() => handleResolve(a.loanId)}
+                          title="Mark this delinquency resolved (customer caught up)"
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                        >
+                          <Check size={14} strokeWidth={2.2} />
+                          Resolve
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -140,10 +166,10 @@ const OverdueAccounts = () => {
               value={formData.actionType}
               onChange={(e) => setFormData({ ...formData, actionType: e.target.value })}
             >
-              <option value="Call">Phone Call</option>
-              <option value="Visit">Field Visit</option>
-              <option value="Email">Email</option>
-              <option value="Notice">Legal Notice</option>
+              <option value="CALL">Phone Call</option>
+              <option value="VISIT">Field Visit</option>
+              <option value="EMAIL">Email</option>
+              <option value="NOTICE">Legal Notice</option>
             </select>
           </div>
           <div className="form-group">

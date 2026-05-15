@@ -1,217 +1,216 @@
 import React, { useEffect, useState } from 'react';
+import { useAuth } from '../../context/AuthContext';
+import { loanAccountApi } from '../../api/loanAccountApi';
 import { repaymentApi } from '../../api/repaymentApi';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
 import EmptyState from '../../components/common/EmptyState';
-import { formatCurrency, formatDate, todayIso } from '../../utils/helpers';
-import { REPAYMENT_MODES, REPAYMENT_COMPONENTS } from '../../utils/constants';
-import { toast } from 'react-toastify';
+import { formatCurrency, formatDate } from '../../utils/helpers';
 
+// Customer-facing Repayments page. Read-only by design: customers do not
+// self-record repayments in real banking - payments arrive via UPI, NEFT,
+// branch counter, etc., and Operations posts them to the ledger. This page
+// answers the questions a customer actually asks:
+//   1. What EMIs are coming up and when are they due?
+//   2. Which EMIs have I already paid?
+//   3. What did the bank record for each payment?
 const Repayments = () => {
-  const [loanAccountId, setLoanAccountId] = useState('');
+  const { customerId } = useAuth();
+  const [loans, setLoans] = useState([]);
+  const [selectedLoanId, setSelectedLoanId] = useState('');
+  const [schedule, setSchedule] = useState([]);
   const [repayments, setRepayments] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [paying, setPaying] = useState(false);
-  const [formData, setFormData] = useState({
-    amount: '',
-    mode: 'NETBANKING',
-    component: 'PRINCIPAL',
-    paidDate: todayIso(),
-    referenceNo: '',
-    remarks: '',
-  });
+  const [loadingLoans, setLoadingLoans] = useState(true);
+  const [loadingDetails, setLoadingDetails] = useState(false);
 
-  const loadRepayments = async (id) => {
-    if (!id) return;
-    setLoading(true);
-    try {
-      const data = await repaymentApi.getRepayments(id);
-      setRepayments(data || []);
-    } catch {
-      setRepayments([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // Load the customer's loans on mount. Filter to ACTIVE loans only - a
+  // CLOSED loan has no upcoming repayments and shouldn't clutter the dropdown.
   useEffect(() => {
-    if (loanAccountId) loadRepayments(loanAccountId);
-  }, [loanAccountId]);
+    const load = async () => {
+      if (!customerId) {
+        setLoadingLoans(false);
+        return;
+      }
+      try {
+        const data = await loanAccountApi.getByCustomer(customerId);
+        const list = Array.isArray(data) ? data : (data?.content || []);
+        const active = list.filter((l) => l.status === 'ACTIVE');
+        setLoans(active);
+        // Auto-select the first active loan so the page isn't blank on first
+        // open. The customer can switch loans via the dropdown.
+        if (active.length > 0) {
+          setSelectedLoanId(String(active[0].loanAccountId));
+        }
+      } catch {
+        setLoans([]);
+      } finally {
+        setLoadingLoans(false);
+      }
+    };
+    load();
+  }, [customerId]);
 
-  const handlePay = async (e) => {
-    e.preventDefault();
-    if (!loanAccountId) {
-      toast.error('Enter a loan account ID');
+  // When the customer picks a loan, fetch both its EMI schedule and its
+  // payment history in parallel. Both endpoints now allow CUSTOMER read access
+  // (see loan-servicing-service SecurityConfig).
+  useEffect(() => {
+    if (!selectedLoanId) {
+      setSchedule([]);
+      setRepayments([]);
       return;
     }
-    if (!formData.amount || parseFloat(formData.amount) <= 0) {
-      toast.error('Enter a valid amount');
-      return;
-    }
-    setPaying(true);
-    try {
-      // repaymentApi.recordRepayment(loanAccountId, {...rest}) - the helper
-      // merges loanAccountId into the body, so we don't include it here.
-      await repaymentApi.recordRepayment(parseInt(loanAccountId, 10), {
-        amount: parseFloat(formData.amount),
-        paidDate: formData.paidDate,
-        mode: formData.mode,
-        component: formData.component,
-        referenceNo: formData.referenceNo,
-        remarks: formData.remarks,
-      });
-      toast.success('Payment recorded');
-      setFormData({
-        ...formData,
-        amount: '',
-        referenceNo: '',
-        remarks: '',
-      });
-      loadRepayments(loanAccountId);
-    } catch {
-      // handled
-    } finally {
-      setPaying(false);
-    }
-  };
+    const load = async () => {
+      setLoadingDetails(true);
+      try {
+        const [s, r] = await Promise.all([
+          repaymentApi.getSchedule(selectedLoanId).catch(() => []),
+          repaymentApi.getRepayments(selectedLoanId).catch(() => []),
+        ]);
+        setSchedule(Array.isArray(s) ? s : []);
+        setRepayments(Array.isArray(r) ? r : []);
+      } finally {
+        setLoadingDetails(false);
+      }
+    };
+    load();
+  }, [selectedLoanId]);
+
+  if (loadingLoans) return <Loader />;
+
+  const selectedLoan = loans.find(
+    (l) => String(l.loanAccountId) === String(selectedLoanId)
+  );
 
   return (
     <div>
       <div className="page-header">
         <div>
           <h1 className="page-title">Repayments</h1>
-          <p className="page-subtitle">Make payments and view your repayment history</p>
+          <p className="page-subtitle">
+            View your EMI schedule and the payments your bank has recorded.
+            Make your EMI payment through your usual banking channel (UPI,
+            NEFT, branch, etc.) - once the bank receives it, the Operations
+            team posts it here and it will appear in your history below.
+          </p>
         </div>
       </div>
 
-      <div className="card">
-        <h3 className="card-title">Make a Payment</h3>
-        <form onSubmit={handlePay}>
-          <div className="form-row">
-            <div className="form-group">
-              <label className="form-label">Loan Account ID *</label>
-              <input
-                type="number"
-                className="form-control"
-                value={loanAccountId}
-                onChange={(e) => setLoanAccountId(e.target.value)}
-                placeholder="e.g. 101"
-                required
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Amount (₹) *</label>
-              <input
-                type="number"
-                step="0.01"
-                className="form-control"
-                value={formData.amount}
-                onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
-                required
-                min="0.01"
-              />
-            </div>
-          </div>
-          <div className="form-row">
-            <div className="form-group">
-              <label className="form-label">Paid Date *</label>
-              <input
-                type="date"
-                className="form-control"
-                value={formData.paidDate}
-                onChange={(e) => setFormData({ ...formData, paidDate: e.target.value })}
-                required
-              />
-            </div>
-            <div className="form-group">
-              <label className="form-label">Mode *</label>
+      {loans.length === 0 ? (
+        <EmptyState
+          title="No active loans"
+          message="You don't have an active loan yet. Once a branch officer submits your application and the bank disburses it, your EMI schedule will appear here."
+        />
+      ) : (
+        <>
+          <div className="card">
+            <div className="form-group" style={{ maxWidth: 480 }}>
+              <label className="form-label">Select Loan</label>
               <select
                 className="form-control"
-                value={formData.mode}
-                onChange={(e) => setFormData({ ...formData, mode: e.target.value })}
+                value={selectedLoanId}
+                onChange={(e) => setSelectedLoanId(e.target.value)}
               >
-                {REPAYMENT_MODES.map((m) => (
-                  <option key={m} value={m.toUpperCase()}>{m}</option>
+                {loans.map((l) => (
+                  <option key={l.loanAccountId} value={l.loanAccountId}>
+                    {l.loanNumber} · {formatCurrency(l.sanctionedAmount)} ·
+                    EMI {formatCurrency(l.emiAmount)}
+                  </option>
                 ))}
               </select>
             </div>
           </div>
-          <div className="form-row">
-            <div className="form-group">
-              <label className="form-label">Component *</label>
-              <select
-                className="form-control"
-                value={formData.component}
-                onChange={(e) => setFormData({ ...formData, component: e.target.value })}
-              >
-                {REPAYMENT_COMPONENTS.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-            </div>
-            <div className="form-group">
-              <label className="form-label">Reference No.</label>
-              <input
-                type="text"
-                className="form-control"
-                value={formData.referenceNo}
-                onChange={(e) => setFormData({ ...formData, referenceNo: e.target.value })}
-                placeholder="(optional)"
-              />
-            </div>
-          </div>
-          <div className="form-group">
-            <label className="form-label">Remarks</label>
-            <input
-              type="text"
-              className="form-control"
-              value={formData.remarks}
-              onChange={(e) => setFormData({ ...formData, remarks: e.target.value })}
-            />
-          </div>
-          <button type="submit" className="btn btn-primary" disabled={paying}>
-            {paying ? 'Processing…' : 'Pay Now'}
-          </button>
-        </form>
-      </div>
 
-      <div className="card">
-        <h3 className="card-title">Payment History</h3>
-        {loading ? (
-          <Loader />
-        ) : !loanAccountId ? (
-          <p className="text-muted">Enter a loan account ID to view payment history.</p>
-        ) : repayments.length === 0 ? (
-          <EmptyState title="No payments yet" />
-        ) : (
-          <div className="table-container">
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Payment ID</th>
-                  <th>Paid Date</th>
-                  <th>Amount</th>
-                  <th>Component</th>
-                  <th>Mode</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {repayments.map((r) => (
-                  <tr key={r.repaymentId}>
-                    <td>#{r.repaymentId}</td>
-                    <td>{formatDate(r.paidDate)}</td>
-                    <td>{formatCurrency(r.amount)}</td>
-                    <td>{r.component}</td>
-                    <td>{r.mode}</td>
-                    <td><Badge status={r.status} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+          {selectedLoan && (
+            <div className="card">
+              <div className="flex-between mb-4">
+                <h3 className="card-title">
+                  EMI Schedule - {selectedLoan.loanNumber}
+                </h3>
+                <span className="text-muted" style={{ fontSize: 13 }}>
+                  Outstanding: <strong>{formatCurrency(selectedLoan.outstandingAmount || 0)}</strong>
+                </span>
+              </div>
+              {loadingDetails ? (
+                <Loader />
+              ) : schedule.length === 0 ? (
+                <p className="text-muted">
+                  No schedule yet. The bank generates your EMI schedule
+                  automatically when the loan is disbursed. If your loan was
+                  just disbursed, refresh in a moment.
+                </p>
+              ) : (
+                <div className="table-container">
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>Due Date</th>
+                        <th>Principal</th>
+                        <th>Interest</th>
+                        <th>Total Due</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {schedule.map((s) => (
+                        <tr key={s.scheduleId || s.installmentNo}>
+                          <td>{s.installmentNo}</td>
+                          <td>{formatDate(s.dueDate)}</td>
+                          <td>{formatCurrency(s.principalDue)}</td>
+                          <td>{formatCurrency(s.interestDue)}</td>
+                          <td><strong>{formatCurrency(s.totalDue)}</strong></td>
+                          <td><Badge status={s.status} /></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {selectedLoan && (
+            <div className="card">
+              <h3 className="card-title">Payment History</h3>
+              {loadingDetails ? (
+                <Loader />
+              ) : repayments.length === 0 ? (
+                <p className="text-muted">
+                  No payments recorded yet. Once you make an EMI payment and the
+                  bank posts it, it will appear here.
+                </p>
+              ) : (
+                <div className="table-container">
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>Payment ID</th>
+                        <th>Paid Date</th>
+                        <th>Amount</th>
+                        <th>Component</th>
+                        <th>Mode</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {repayments.map((r) => (
+                        <tr key={r.repaymentId}>
+                          <td>#{r.repaymentId}</td>
+                          <td>{formatDate(r.paidDate)}</td>
+                          <td>{formatCurrency(r.amount)}</td>
+                          <td>{r.component}</td>
+                          <td>{r.mode}</td>
+                          <td><Badge status={r.status} /></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 };

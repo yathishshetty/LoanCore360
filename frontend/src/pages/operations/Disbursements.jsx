@@ -10,6 +10,10 @@ import { toast } from 'react-toastify';
 const Disbursements = () => {
   const [loans, setLoans] = useState([]);
   const [recent, setRecent] = useState([]);          // bank-wide history
+  // Real per-loan disbursed totals, computed from POSTED disbursement records.
+  // Replaces the old "ACTIVE means fully disbursed" heuristic that left the
+  // Disburse button permanently disabled on every active loan.
+  const [disbursedByLoan, setDisbursedByLoan] = useState({});
   const [selectedLoan, setSelectedLoan] = useState(null);
   const [disbursements, setDisbursements] = useState([]); // selected loan's history
   const [loading, setLoading] = useState(true);
@@ -24,7 +28,21 @@ const Disbursements = () => {
       ]);
       const accounts = Array.isArray(accountsData) ? accountsData : (accountsData?.content || []);
       const history  = Array.isArray(recentData)   ? recentData   : (recentData?.content   || []);
+
+      // Sum POSTED disbursement amounts per loan account. Only POSTED counts
+      // toward the running total - INITIATED is in-flight, CLOSED was rolled
+      // back. Backend blocks a second POSTED disbursement while one exists,
+      // so this map effectively answers "has any money gone out yet for this
+      // loan, and how much?".
+      const byLoan = {};
+      for (const d of history) {
+        if (d.status === 'POSTED' && d.loanAccountId != null) {
+          byLoan[d.loanAccountId] = (byLoan[d.loanAccountId] || 0) + Number(d.amount || 0);
+        }
+      }
+
       setLoans(accounts.filter((l) => l.status === 'ACTIVE'));
+      setDisbursedByLoan(byLoan);
       setRecent(history);
     } catch {
       // handled by axios interceptor
@@ -49,6 +67,9 @@ const Disbursements = () => {
 
   const openDisburse = (loan) => {
     setSelectedLoan(loan);
+    // Pre-fill with the sanctioned amount as a convenience; the operations
+    // officer can edit it down before confirming. The input's max attribute
+    // and the backend's hasActiveDisbursement check both prevent over-disbursing.
     setFormData({ amount: loan.sanctionedAmount?.toString() || '', mode: 'NEFT' });
     setShowModal(true);
   };
@@ -96,26 +117,24 @@ const Disbursements = () => {
               </thead>
               <tbody>
                 {loans.map((l) => {
-                  // Heuristic: backend blocks a second disbursement once one is POSTED,
-                  // so for an ACTIVE loan we can assume the full sanctioned amount has
-                  // been disbursed. Until the backend exposes GET /disbursement/loan/{id},
-                  // this is the best we can show.
-                  const disbursed = l.status === 'ACTIVE' ? (l.sanctionedAmount || 0) : 0;
+                  const sanctioned = Number(l.sanctionedAmount || 0);
+                  const disbursed = disbursedByLoan[l.loanAccountId] || 0;
+                  const fullyDisbursed = disbursed >= sanctioned && sanctioned > 0;
                   return (
                     <tr key={l.loanAccountId}>
                       <td><strong>{l.loanNumber}</strong></td>
                       <td>{l.customerName || '-'}</td>
-                      <td>{formatCurrency(l.sanctionedAmount)}</td>
+                      <td>{formatCurrency(sanctioned)}</td>
                       <td>{formatCurrency(disbursed)}</td>
                       <td><Badge status={l.status} /></td>
                       <td>
                         <button
                           className="btn btn-primary btn-sm"
                           onClick={() => openDisburse(l)}
-                          disabled={disbursed >= (l.sanctionedAmount || 0)}
+                          disabled={fullyDisbursed}
                           title={
-                            disbursed >= (l.sanctionedAmount || 0)
-                              ? 'Already disbursed'
+                            fullyDisbursed
+                              ? 'Already fully disbursed'
                               : 'Disburse this loan'
                           }
                         >
@@ -206,6 +225,15 @@ const Disbursements = () => {
         onClose={() => setShowModal(false)}
         title={`Disburse - ${selectedLoan?.loanNumber}`}
       >
+        {selectedLoan && (
+          <p className="text-muted" style={{ fontSize: 13, marginTop: 0 }}>
+            Sanctioned amount for this loan:{' '}
+            <strong>{formatCurrency(selectedLoan.sanctionedAmount)}</strong>.
+            Enter the amount you want to disburse now - the EMI schedule will
+            be generated automatically on the loan-servicing side once this
+            posts.
+          </p>
+        )}
         <form onSubmit={handleDisburse}>
           <div className="form-group">
             <label className="form-label">Amount (₹) *</label>
@@ -215,6 +243,9 @@ const Disbursements = () => {
               value={formData.amount}
               onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
               required
+              min="1"
+              max={selectedLoan?.sanctionedAmount || undefined}
+              step="0.01"
             />
           </div>
           <div className="form-group">

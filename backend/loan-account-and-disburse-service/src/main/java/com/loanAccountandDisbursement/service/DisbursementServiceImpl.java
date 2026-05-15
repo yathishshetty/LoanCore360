@@ -20,6 +20,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -52,7 +53,14 @@ public class DisbursementServiceImpl implements DisbursementService {
         this.loanApplicationClient = loanApplicationClient;
     }
 
+    // Transactional so that if schedule generation fails, the disbursement
+    // row is rolled back too. GL entry is via Feign (cross-service) and will
+    // not roll back automatically - the operator will need to reconcile that
+    // manually in the rare case it happens. The previous code swallowed the
+    // schedule failure and left disbursements with no schedule, which is
+    // worse than failing loudly.
     @Override
+    @Transactional
     public DisbursementDTO disburseLoan(DisbursementDTO dto) {
 
         LoanAccount loan = loanRepo.findById(dto.getLoanAccountId())
@@ -130,7 +138,28 @@ public class DisbursementServiceImpl implements DisbursementService {
                     saved.getDisbursementId(), e.getMessage());
         }
 
-        // Auto-generate EMI schedule
+        // Auto-generate EMI schedule. This is a hard dependency of disbursement -
+        // a disbursed loan with no schedule is not serviceable. If any of the
+        // fields needed by the servicing service are missing, fail loudly with
+        // a clear message so ops can fix the loan account before retrying. The
+        // previous version caught everything and continued, which is how we
+        // ended up with disbursement rows and an empty repayment_schedule.
+        if (loan.getInterestRate() == null) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Loan account " + loan.getLoanAccountId()
+                            + " has no interestRate set - cannot generate schedule.");
+        }
+        if (loan.getTenureMonths() == null) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Loan account " + loan.getLoanAccountId()
+                            + " has no tenureMonths set - cannot generate schedule.");
+        }
+        if (loan.getStartDate() == null) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Loan account " + loan.getLoanAccountId()
+                            + " has no startDate set - cannot generate schedule.");
+        }
+
         try {
             loanServicingClient.generateSchedule(new EmiGenerationRequest(
                     loan.getLoanAccountId(),
@@ -143,7 +172,13 @@ public class DisbursementServiceImpl implements DisbursementService {
                     loan.getLoanAccountId());
         } catch (Exception e) {
             log.error("EMI schedule generation failed for loanAccountId={} - {}",
-                    loan.getLoanAccountId(), e.getMessage());
+                    loan.getLoanAccountId(), e.getMessage(), e);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Disbursement could not be completed: EMI schedule generation "
+                            + "failed (" + e.getMessage() + "). Disbursement has "
+                            + "been rolled back. Please verify loan-servicing-service "
+                            + "is running and the loan account has valid "
+                            + "interestRate, tenureMonths and startDate.");
         }
 
         // ✅ Notify customer (FIXED: status is NOT null)

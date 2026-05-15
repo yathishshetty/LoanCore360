@@ -33,4 +33,9 @@ export const collectionsApi = {
   // No PATCH bucket endpoint; closest is sync-status which recomputes from DPD.
   updateBucket: (loanAccountId) =>
     axiosClient.post(`${BASE}/sync-status/${loanAccountId}`),
+
+  // PATCH /api/collections/resolve/{loanId} - clears the delinquency record
+  // and returns the loan to current (DPD=0, bucket=0-30, status=RESOLVED).
+  resolve: (loanAccountId) =>
+    axiosClient.patch(`${BASE}/resolve/${loanAccountId}`),
 };

@@ -12,4 +12,11 @@ public class DelinquencyResponseDTO {
     private String currentBucket;
     private Status accountStatus;
     private String message; // Extra field not in Entity
+
+    // Enriched fields populated by CollectionsService via Feign calls to
+    // loan-account-and-disburse-service (customerName) and loan-servicing-service
+    // (overdueAmount = sum of DUE/OVERDUE installment totalDue). Best-effort:
+    // null / zero if the upstream service is unavailable.
+    private String customerName;
+    private java.math.BigDecimal overdueAmount;
 }
