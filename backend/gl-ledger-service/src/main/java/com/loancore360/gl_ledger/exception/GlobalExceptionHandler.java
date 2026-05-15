@@ -47,7 +47,7 @@ public class GlobalExceptionHandler {
         // Collect all validation errors into a map
         Map<String, String> errors = new HashMap<>();
         ex.getBindingResult().getAllErrors().forEach(err -> {
-            // instanceof pattern matching (Java 16+) — checks type AND casts in one line
+            // instanceof pattern matching (Java 16+) - checks type AND casts in one line
             String field = err instanceof FieldError fe ? fe.getField() : err.getObjectName();
             errors.put(field, err.getDefaultMessage());
         });

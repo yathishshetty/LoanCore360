@@ -56,12 +56,12 @@ public class LoanProduct {
     @Column(name = "IsDeleted", nullable = false)
     @Builder.Default
     private boolean isDeleted = false;
-    // primitive boolean — cannot be null — safe for nullable=false and AndIsDeletedFalse queries
+    // primitive boolean - cannot be null - safe for nullable=false and AndIsDeletedFalse queries
 
     @Column(name = "DeletedAt")
     private LocalDateTime deletedAt;
 
-    // CascadeType.ALL and orphanRemoval REMOVED — we use soft delete manually
+    // CascadeType.ALL and orphanRemoval REMOVED - we use soft delete manually
     // CascadeType.ALL would physically delete child rows bypassing soft delete logic
     @OneToMany(mappedBy = "loanProduct", fetch = FetchType.LAZY)
     @Builder.Default

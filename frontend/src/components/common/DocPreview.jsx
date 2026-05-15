@@ -25,7 +25,7 @@ const DocPreview = ({ blobUrl, contentType, name }) => {
     let cancelled = false;
     (async () => {
       try {
-        // Lazy-load mammoth — it's ~250 KB minified, no point shipping it on
+        // Lazy-load mammoth - it's ~250 KB minified, no point shipping it on
         // every page load.
         const mammoth = await import('mammoth/mammoth.browser');
         const resp = await fetch(blobUrl);
@@ -99,7 +99,7 @@ const DocPreview = ({ blobUrl, contentType, name }) => {
           lineHeight: 1.5,
           fontFamily: 'Calibri, Arial, sans-serif',
         }}
-        // mammoth produces sanitized HTML (no scripts) from the .docx XML —
+        // mammoth produces sanitized HTML (no scripts) from the .docx XML -
         // safe to drop directly into the modal.
         dangerouslySetInnerHTML={{ __html: docxHtml }}
       />

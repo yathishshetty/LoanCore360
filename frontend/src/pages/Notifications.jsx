@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { Bell } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { notificationApi } from '../api/notificationApi';
 import Loader from '../components/common/Loader';
@@ -92,7 +93,7 @@ const Notifications = () => {
       </div>
 
       {notifications.length === 0 ? (
-        <EmptyState icon="🔔" title="No notifications" />
+        <EmptyState icon={<Bell size={28} strokeWidth={1.6} />} title="No notifications" />
       ) : (
         <div className="card">
           {notifications.map((n) => {

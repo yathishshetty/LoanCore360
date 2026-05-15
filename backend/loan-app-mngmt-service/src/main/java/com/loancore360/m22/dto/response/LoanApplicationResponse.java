@@ -14,5 +14,6 @@ public record LoanApplicationResponse(
         LocalDateTime applicationDate,
         String status,
         String remarks,
-        int documentCount
+        int documentCount,
+        boolean awaitingCustomerResponse
 ) {}

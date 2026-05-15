@@ -107,7 +107,7 @@ public class LoanAccountServiceImpl implements LoanAccountService {
     /**
      * Resolve every loan account that belongs to a customer.
      *
-     * LoanAccount itself only stores applicationId, not customerId — so we
+     * LoanAccount itself only stores applicationId, not customerId - so we
      * bounce through loan-app-mngmt-service: fetch the customer's
      * applications, take their IDs, then read every LoanAccount whose
      * applicationId is in that set. One Feign hop, one IN-query, no N+1.
@@ -130,7 +130,7 @@ public class LoanAccountServiceImpl implements LoanAccountService {
                     .filter(java.util.Objects::nonNull)
                     .toList();
         } catch (FeignException.NotFound nf) {
-            // No applications for this customer — perfectly normal first-time state.
+            // No applications for this customer - perfectly normal first-time state.
             return List.of();
         } catch (FeignException fe) {
             log.warn("Failed to fetch applications for customer {}: {}",
@@ -160,7 +160,7 @@ public class LoanAccountServiceImpl implements LoanAccountService {
         return loan;
     }
 
-    // Best-effort enrichment — never fail the request if upstream is unavailable.
+    // Best-effort enrichment - never fail the request if upstream is unavailable.
     private void enrichCustomerName(LoanAccount loan) {
         try {
             LoanAppApiResponse apiResponse =
@@ -195,7 +195,7 @@ public class LoanAccountServiceImpl implements LoanAccountService {
         }
     }
 
-    // ── Private helper — clean separation of Feign logic ─────────────────────
+    // ── Private helper - clean separation of Feign logic ─────────────────────
     private LoanAppResponse fetchApplication(Long applicationId) {
         try {
             LoanAppApiResponse apiResponse =
@@ -215,13 +215,13 @@ public class LoanAccountServiceImpl implements LoanAccountService {
                     "Loan application not found: " + applicationId); // → 404
 
         } catch (FeignException e) {
-            log.error("Feign error verifying application {} — status={} message={}",
+            log.error("Feign error verifying application {} - status={} message={}",
                     applicationId, e.status(), e.getMessage());
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Unable to verify application. Try again later."); // → 503
 
         } catch (Exception e) {
-            log.error("Unexpected error verifying application {} — {}",
+            log.error("Unexpected error verifying application {} - {}",
                     applicationId, e.getMessage());
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Unable to verify application. Try again later."); // → 503

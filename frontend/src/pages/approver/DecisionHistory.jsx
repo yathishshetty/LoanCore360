@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { BookOpen } from 'lucide-react';
 import { applicationApi } from '../../api/applicationApi';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
@@ -36,7 +37,7 @@ const DecisionHistory = () => {
       </div>
 
       {apps.length === 0 ? (
-        <EmptyState icon="📚" title="No decisions yet" />
+        <EmptyState icon={<BookOpen size={28} strokeWidth={1.6} />} title="No decisions yet" />
       ) : (
         <div className="table-container">
           <table className="table">

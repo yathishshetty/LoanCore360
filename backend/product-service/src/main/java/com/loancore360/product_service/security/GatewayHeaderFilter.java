@@ -50,7 +50,7 @@ public class GatewayHeaderFilter extends OncePerRequestFilter {
             request.setAttribute("role", role);
             request.setAttribute("username", username);
 
-            // ── Path 2: Internal Feign call — no gateway headers ─────────────────
+            // ── Path 2: Internal Feign call - no gateway headers ─────────────────
             // FeignClientConfig forwards the original Bearer token
             // Parse it directly, same as identity-service does
         } else {
@@ -84,11 +84,11 @@ public class GatewayHeaderFilter extends OncePerRequestFilter {
                     request.setAttribute("role", parsedRole);
                     request.setAttribute("username", parsedUsername);
 
-                    log.debug("Internal Feign call authenticated — user={} role={}",
+                    log.debug("Internal Feign call authenticated - user={} role={}",
                             parsedUsername, parsedRole);
 
                 } catch (Exception e) {
-                    log.warn("Invalid Bearer token on internal call — {}",
+                    log.warn("Invalid Bearer token on internal call - {}",
                             e.getMessage());
                 }
             }

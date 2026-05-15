@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Check, X, Undo2 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { applicationApi, documentApi } from '../../api/applicationApi';
 import { approvalApi } from '../../api/approvalApi';
@@ -25,7 +26,7 @@ const CreditAppraisal = () => {
   const [appraisal, setAppraisal] = useState({
     score: '',
     remarks: '',
-    riskLevel: null, // LOW / MEDIUM / HIGH — computed by backend from score
+    riskLevel: null, // LOW / MEDIUM / HIGH - computed by backend from score
   });
   const [decision, setDecision] = useState({
     notes: '',
@@ -82,7 +83,7 @@ const CreditAppraisal = () => {
             interestRate: '10',
           });
           // 2. Fetch product + the currently-active interest rule for that product.
-          //    The rate is determined by product config, not by the approver — locking
+          //    The rate is determined by product config, not by the approver - locking
           //    it here prevents anyone from typing an arbitrary number that downstream
           //    services would then trust.
           if (app.productId) {
@@ -90,10 +91,10 @@ const CreditAppraisal = () => {
               const p = await productApi.getById(app.productId);
               setProduct(p);
             } catch {
-              // non-fatal — UI will fall back to showing the productId
+              // non-fatal - UI will fall back to showing the productId
             }
             try {
-              // Use the dedicated /current endpoint — the backend already
+              // Use the dedicated /current endpoint - the backend already
               // knows which rule is effective TODAY (between effectiveFrom and
               // effectiveTo). Picking client-side via `!effectiveTo` was wrong
               // because it picks the FIRST open-ended rule, which may be the
@@ -103,14 +104,14 @@ const CreditAppraisal = () => {
                 setDecision((d) => ({ ...d, interestRate: String(current.rate) }));
               }
             } catch {
-              // 404 = no current rule on file — leave the default 10% in place
+              // 404 = no current rule on file - leave the default 10% in place
               // so the approver still sees something rather than a blank.
             }
           }
         }
         // 3. Check if a REAL appraisal already exists (i.e. approver has saved one).
         //    If found, pre-fill + lock the form so the approver doesn't try to re-save.
-        //    For a fresh review the score input stays blank — the approver looks it
+        //    For a fresh review the score input stays blank - the approver looks it
         //    up on CIBIL via the PAN (see the in-page banner) and types it in.
         try {
           const existingAppraisal = await approvalApi.getAppraisal(appId);
@@ -140,7 +141,7 @@ const CreditAppraisal = () => {
       return;
     }
     if (!user?.userId) {
-      toast.error('Could not determine approver identity — please log out and log in again.');
+      toast.error('Could not determine approver identity. Please log out and log in again.');
       return;
     }
     setSubmitting(true);
@@ -161,24 +162,15 @@ const CreditAppraisal = () => {
     }
   };
 
-  // Visual styling for the risk badge — mirrors typical traffic-light convention.
+  // Visual styling for the risk badge - mirrors typical traffic-light convention.
   const riskStyles = {
     LOW:    { background: '#dcfce7', color: '#166534', border: '1px solid #86efac' },
     MEDIUM: { background: '#fef9c3', color: '#854d0e', border: '1px solid #fde047' },
     HIGH:   { background: '#fee2e2', color: '#991b1b', border: '1px solid #fca5a5' },
   };
 
-  // Human-readable guidance the approver sees once a score is in.
-  // Score bands on the 0-1000 scale (matches backend calculateRiskLevel):
-  //   ≥ 750 → LOW, 500-749 → MEDIUM, < 500 → HIGH.
-  const riskHints = {
-    LOW: 'Score ≥ 750. Low risk — safe to approve at the requested amount.',
-    MEDIUM: 'Score 500–749. Medium risk — review carefully; consider partial sanction.',
-    HIGH: 'Score below 500. High risk — recommend rejection or significant amount reduction.',
-  };
-
   // Suggested max sanctioned amount as a fraction of the requested amount.
-  // The approver isn't bound by this — it's just a guardrail.
+  // The approver isn't bound by this - it's just a guardrail.
   const sanctionCapPct = { LOW: 1.0, MEDIUM: 0.7, HIGH: 0.3 };
   const recommendedCap =
     appraisal.riskLevel && application?.requestedAmount
@@ -187,14 +179,14 @@ const CreditAppraisal = () => {
 
   const handleDecision = async (action) => {
     if (!user?.userId) {
-      toast.error('Could not determine approver identity — please log out and log in again.');
+      toast.error('Could not determine approver identity. Please log out and log in again.');
       return;
     }
     setSubmitting(true);
     try {
       // Backend ApprovalStage only consumes: applicationId, approverId, stageName,
       // decision, notes. sanctionedAmount and interestRate aren't stored at the
-      // ApprovalStage level — they belong with the loan account when the operations
+      // ApprovalStage level - they belong with the loan account when the operations
       // team disburses. We keep them visible here for the approver's reference only.
       const payload = { notes: decision.notes };
       if (action === 'approve') {
@@ -362,7 +354,7 @@ const CreditAppraisal = () => {
                   <strong>{identity.verificationStatus}</strong>)
                 </>
               ) : (
-                <> — <strong>no IDENTITY_PROOF document uploaded yet</strong>;
+                <>: <strong>no IDENTITY_PROOF document uploaded yet</strong>;
                   ask the customer / branch officer to upload PAN before scoring.
                 </>
               )}
@@ -386,7 +378,6 @@ const CreditAppraisal = () => {
             <strong style={{ fontSize: 14 }}>
               Risk: {appraisal.riskLevel}
             </strong>
-            <span>{riskHints[appraisal.riskLevel]}</span>
           </div>
         )}
         <div className="form-row">
@@ -402,7 +393,7 @@ const CreditAppraisal = () => {
               disabled={appraisalExists}
             />
             <small className="text-muted" style={{ fontSize: 12 }}>
-              ≥ 750 LOW · 500–749 MEDIUM · &lt; 500 HIGH
+              ≥ 750 LOW · 500-749 MEDIUM · &lt; 500 HIGH
             </small>
           </div>
           <div className="form-group">
@@ -478,22 +469,25 @@ const CreditAppraisal = () => {
             className="btn btn-success"
             onClick={() => handleDecision('approve')}
             disabled={submitting}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
           >
-            ✓ Approve
+            <Check size={16} strokeWidth={2.2} /> Approve
           </button>
           <button
             className="btn btn-danger"
             onClick={() => handleDecision('reject')}
             disabled={submitting}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
           >
-            ✗ Reject
+            <X size={16} strokeWidth={2.2} /> Reject
           </button>
           <button
             className="btn btn-warning"
             onClick={() => handleDecision('return')}
             disabled={submitting}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
           >
-            ↩ Return for More Info
+            <Undo2 size={16} strokeWidth={2} /> Return for More Info
           </button>
         </div>
       </div>

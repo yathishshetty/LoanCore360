@@ -39,7 +39,7 @@ public class CorsConfig {
         List<String> origins = Arrays.asList(allowedOrigins.split("\\s*,\\s*"));
         config.setAllowedOrigins(origins);
 
-        // Methods — everything REST-ish, plus OPTIONS for the preflight itself
+        // Methods - everything REST-ish, plus OPTIONS for the preflight itself
         config.setAllowedMethods(Arrays.asList(
                 HttpMethod.GET.name(),
                 HttpMethod.POST.name(),
@@ -49,7 +49,7 @@ public class CorsConfig {
                 HttpMethod.OPTIONS.name()
         ));
 
-        // Headers — accept anything the browser wants to send, including Authorization (JWT)
+        // Headers - accept anything the browser wants to send, including Authorization (JWT)
         config.setAllowedHeaders(List.of("*"));
 
         // Let the browser read the Authorization header back if we ever echo it

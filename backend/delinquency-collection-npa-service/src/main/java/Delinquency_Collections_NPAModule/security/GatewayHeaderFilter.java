@@ -59,7 +59,7 @@ public class GatewayHeaderFilter extends OncePerRequestFilter {
             }
 
         } else {
-            // ── Internal Feign path — parse JWT directly ──────────────────
+            // ── Internal Feign path - parse JWT directly ──────────────────
             String authHeader = request.getHeader("Authorization");
             if (authHeader != null && authHeader.startsWith("Bearer ")) {
                 try {
@@ -88,7 +88,7 @@ public class GatewayHeaderFilter extends OncePerRequestFilter {
                     request.setAttribute("username", parsedUsername);
 
                 } catch (Exception e) {
-                    // Invalid token — let Spring Security handle
+                    // Invalid token - let Spring Security handle
                 }
             }
         }

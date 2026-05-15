@@ -45,7 +45,7 @@ public class ApprovalStageService {
     /**
      * Reads the JWT off the inbound request so we can forward it on any
      * outbound RestClient call. Returns null when no servlet request is in
-     * scope (e.g. an async or scheduled task) — callers should fall back
+     * scope (e.g. an async or scheduled task) - callers should fall back
      * gracefully in that case.
      */
     private String currentBearerToken() {
@@ -59,7 +59,7 @@ public class ApprovalStageService {
     /**
      * Calls loan-app-mngmt-service's internal status-update endpoint with the
      * caller's JWT forwarded. The downstream's GatewayHeaderFilter parses the
-     * token and reconstructs the SecurityContext as the original user — which
+     * token and reconstructs the SecurityContext as the original user - which
      * is essential so the downstream notification (also a service-to-service
      * Feign hop) carries the same identity and isn't 401'd by
      * notification-service.
@@ -106,15 +106,17 @@ public class ApprovalStageService {
         // For every terminal decision (Approved / Rejected / SentBack) we just
         // flip the loan application's status through loan-app-mngmt-service's
         // internal endpoint. That service is the single source of truth for
-        // status-change notifications to the customer — it picks the right
+        // status-change notifications to the customer - it picks the right
         // message per status (APPROVED / REJECTED / DRAFT) and includes the
         // approver's remarks where relevant. We do NOT send a parallel
         // notification from here; that's what caused the duplicate
         // "approved by the branch officer" message in the bell.
         if (saved.getDecision() == Decision.Approved) {
             try {
-                patchInternalStatus(saved.getApplicationId(), "APPROVED",
-                        "Approved by credit approver");
+                String reason = (saved.getNotes() != null && !saved.getNotes().isBlank())
+                        ? saved.getNotes()
+                        : "Approved by credit approver";
+                patchInternalStatus(saved.getApplicationId(), "APPROVED", reason);
                 log.info("Application {} moved to APPROVED", saved.getApplicationId());
             } catch (Exception e) {
                 log.warn("Failed to auto-update application {} to APPROVED: {}",

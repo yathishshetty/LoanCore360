@@ -36,7 +36,7 @@ public class GatewayHeaderFilter extends OncePerRequestFilter {
         String username = request.getHeader("X-Username");
 
         if (userId != null && role != null) {
-            // ── Gateway path — headers already set ────────────────────────
+            // ── Gateway path - headers already set ────────────────────────
             UsernamePasswordAuthenticationToken auth =
                     new UsernamePasswordAuthenticationToken(
                             username, null,
@@ -48,7 +48,7 @@ public class GatewayHeaderFilter extends OncePerRequestFilter {
             request.setAttribute("username", username);
 
         } else {
-            // ── Internal Feign path — parse JWT directly ──────────────────
+            // ── Internal Feign path - parse JWT directly ──────────────────
             String authHeader = request.getHeader("Authorization");
             if (authHeader != null && authHeader.startsWith("Bearer ")) {
                 try {
@@ -77,7 +77,7 @@ public class GatewayHeaderFilter extends OncePerRequestFilter {
                     request.setAttribute("username", parsedUsername);
 
                 } catch (Exception e) {
-                    // Invalid token — let security handle it
+                    // Invalid token - let security handle it
                 }
             }
         }

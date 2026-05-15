@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { TrendingUp } from 'lucide-react';
 import { productApi } from '../../api/productApi';
 import Loader from '../../components/common/Loader';
 import EmptyState from '../../components/common/EmptyState';
@@ -101,7 +102,7 @@ const InterestRules = () => {
             </button>
           </div>
           {rules.length === 0 ? (
-            <EmptyState icon="📈" title="No interest rules" />
+            <EmptyState icon={<TrendingUp size={28} strokeWidth={1.6} />} title="No interest rules" />
           ) : (
             <div className="table-container">
               <table className="table">

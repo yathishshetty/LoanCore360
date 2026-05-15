@@ -13,7 +13,7 @@ import { SERVICE } from '../utils/constants';
 const BASE = `${SERVICE.COLLECTIONS}/api/collections`;
 
 export const collectionsApi = {
-  // Analytics summary — Map response, not a list.
+  // Analytics summary - Map response, not a list.
   getDelinquencyRecords: (params) =>
     axiosClient.get(`${BASE}/internal/analytics/overdue-report`, { params }),
 

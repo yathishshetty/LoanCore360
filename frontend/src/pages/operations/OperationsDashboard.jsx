@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Briefcase, CheckCircle2, Send, AlertTriangle } from 'lucide-react';
 import { loanAccountApi } from '../../api/loanAccountApi';
 import { reportsApi } from '../../api/reportsApi';
 import StatCard from '../../components/common/StatCard';
@@ -32,7 +33,7 @@ const OperationsDashboard = () => {
   if (loading) return <Loader />;
 
   // Backend LoanStatus enum is ACTIVE / CLOSED / NPA (uppercase).
-  // "Total Disbursed" here is approximated as sanctioned amount of ACTIVE loans —
+  // "Total Disbursed" here is approximated as sanctioned amount of ACTIVE loans -
   // until the disbursement table is queried, we don't have a real disbursed total.
   // Label says "Total Sanctioned" to reflect what we're actually showing.
   const activeLoans = loans.filter((l) => l.status === 'ACTIVE').length;
@@ -52,14 +53,14 @@ const OperationsDashboard = () => {
       </div>
 
       <div className="stats-grid">
-        <StatCard label="Total Loan Accounts" value={loans.length} icon="💼" />
-        <StatCard label="Active Loans" value={activeLoans} icon="✅" type="success" />
+        <StatCard label="Total Loan Accounts" value={loans.length} icon={<Briefcase size={22} strokeWidth={1.7} />} />
+        <StatCard label="Active Loans" value={activeLoans} icon={<CheckCircle2 size={22} strokeWidth={1.7} />} type="success" />
         <StatCard
           label="Total Sanctioned"
           value={formatCurrencyCompact(totalSanctioned)}
-          icon="💸"
+          icon={<Send size={22} strokeWidth={1.7} />}
         />
-        <StatCard label="NPA Accounts" value={npaLoans} icon="⚠️" type="danger" />
+        <StatCard label="NPA Accounts" value={npaLoans} icon={<AlertTriangle size={22} strokeWidth={1.7} />} type="danger" />
       </div>
 
       <div className="card">

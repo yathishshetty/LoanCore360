@@ -69,7 +69,7 @@ public class AuthController {
     // /auth/** is permitAll in SecurityConfig, so we manually extract the
     // userId/role from the bearer token to record who logged out. If no token
     // (or an invalid/expired one) is present, we still return 200 so the
-    // client can clear its local session — we just don't write an audit row.
+    // client can clear its local session - we just don't write an audit row.
     @PostMapping("/logout")
     public ResponseEntity<Map<String, Object>> logout(HttpServletRequest request) {
         String authHeader = request.getHeader("Authorization");
@@ -80,7 +80,7 @@ public class AuthController {
                 String role = jwtService.extractRole(token);
                 auditLogService.logLogout(userId, role, request);
             } catch (Exception ignored) {
-                // expired / malformed token — proceed without audit entry
+                // expired / malformed token - proceed without audit entry
             }
         }
         return ResponseEntity.ok(Map.of("message", "Logged out successfully"));

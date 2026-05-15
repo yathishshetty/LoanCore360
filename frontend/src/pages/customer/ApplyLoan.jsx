@@ -68,7 +68,7 @@ const ApplyLoan = () => {
         return;
       }
 
-      // Backend LoanApplicationRequest is a Java record — only these fields are accepted:
+      // Backend LoanApplicationRequest is a Java record - only these fields are accepted:
       //   { customerId, productId, requestedAmount, tenureMonths, remarks }
       // 'purpose' from the form maps to 'remarks'.
       await applicationApi.create({

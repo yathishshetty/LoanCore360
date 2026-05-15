@@ -25,7 +25,7 @@ export const AuthProvider = ({ children }) => {
     if (storedCid) {
       setCustomerIdState(parseInt(storedCid));
     } else if (restoredUser?.role === 'CUSTOMER') {
-      // No cached customerId but we have a CUSTOMER user — try to resolve it
+      // No cached customerId but we have a CUSTOMER user - try to resolve it
       // silently so they don't see the profile-setup form again.
       autoResolveCustomer(restoredUser);
     }
@@ -80,12 +80,12 @@ export const AuthProvider = ({ children }) => {
         return match.customerId;
       }
     } catch {
-      // ignore — user will just see the setup form
+      // ignore - user will just see the setup form
     }
     return null;
   };
 
-  // Decode the JWT payload (no signature check — server already did that).
+  // Decode the JWT payload (no signature check - server already did that).
   // We only need this so the UI can show userId / role without an extra round-trip.
   const decodeJwt = (token) => {
     try {
@@ -108,7 +108,7 @@ export const AuthProvider = ({ children }) => {
       const claims = decodeJwt(data.token);
       const userObj = {
         userId: claims.userId,
-        id: claims.userId,           // alias — some components read .id
+        id: claims.userId,           // alias - some components read .id
         username: data.username,
         name: data.username,         // backend has no separate display name yet
         role: data.role,
@@ -128,13 +128,13 @@ export const AuthProvider = ({ children }) => {
 
   const logout = async () => {
     // Hit the backend first so identity-service can write the LOGOUT audit
-    // row while the bearer token is still attached. We don't await success —
+    // row while the bearer token is still attached. We don't await success -
     // even if the network call fails (or the token already expired), we
     // still want to clear the local session.
     try {
       await authApi.logout();
     } catch {
-      // ignore — audit is best-effort
+      // ignore - audit is best-effort
     }
     localStorage.removeItem('token');
     localStorage.removeItem('user');

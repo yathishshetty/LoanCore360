@@ -29,7 +29,7 @@ public class LoanProductController {
     /** POST /api/v1/loan-products */
     @PostMapping
     // WHY: Only Bank Admin creates loan products
-    // Branch Officer, Approver — read only, cannot create
+    // Branch Officer, Approver - read only, cannot create
     public ResponseEntity<ApiResponse<LoanProductResponse>> create(
             @Valid @RequestBody LoanProductRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -52,9 +52,9 @@ public class LoanProductController {
         return ResponseEntity.ok(ApiResponse.success(productService.getProductById(productId)));
     }
 
-    /** GET /api/v1/loan-products/{productId}/full — product + all nested rules */
+    /** GET /api/v1/loan-products/{productId}/full - product + all nested rules */
     @GetMapping("/{productId}/full")
-    // Full details with rules — same read access
+    // Full details with rules - same read access
     public ResponseEntity<ApiResponse<LoanProductResponse>> getFullDetails(@PathVariable Long productId) {
         return ResponseEntity.ok(ApiResponse.success(productService.getFullDetails(productId)));
     }
@@ -102,7 +102,7 @@ public class LoanProductController {
         return ResponseEntity.ok(ApiResponse.success("Status updated", productService.changeStatus(productId, status)));
     }
 
-    /** DELETE /api/v1/loan-products/{productId} — only for INACTIVE/RETIRED */
+    /** DELETE /api/v1/loan-products/{productId} - only for INACTIVE/RETIRED */
     @DeleteMapping("/{productId}")
     // WHY: Only Bank Admin can soft-delete products
     public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long productId) {

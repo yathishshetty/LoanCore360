@@ -9,10 +9,10 @@ import { SERVICE } from '../utils/constants';
 const BASE = `${SERVICE.NOTIFICATION}/notifications`;
 
 export const notificationApi = {
-  // POST /notifications/internal — body: { userId, message, category, status }
+  // POST /notifications/internal - body: { userId, message, category, status }
   create: (payload) => axiosClient.post(`${BASE}/internal`, payload),
 
-  // GET /notifications/user/{userId} — silent so a new user with zero
+  // GET /notifications/user/{userId} - silent so a new user with zero
   // notifications doesn't pop a toast on every page mount.
   getByUser: (userId) =>
     axiosClient.get(`${BASE}/user/${userId}`, { silent: true }),
@@ -25,7 +25,7 @@ export const notificationApi = {
   delete: (notificationId) =>
     axiosClient.delete(`${BASE}/${notificationId}`),
 
-  // DELETE /notifications/user/{userId} — clear all for this user
+  // DELETE /notifications/user/{userId} - clear all for this user
   deleteAll: (userId) =>
     axiosClient.delete(`${BASE}/user/${userId}`),
 };

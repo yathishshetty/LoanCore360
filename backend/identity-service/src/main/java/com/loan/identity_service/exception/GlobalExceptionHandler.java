@@ -1,6 +1,7 @@
 package com.loan.identity_service.exception;
 
 import com.loan.identity_service.dto.ErrorResponse;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -64,6 +65,43 @@ public class GlobalExceptionHandler {
                         403,
                         "Forbidden",
                         "You don't have permission to access this resource",
+                        LocalDateTime.now()
+                ));
+    }
+
+
+    @ExceptionHandler(DuplicateResourceException.class)
+    public ResponseEntity<ErrorResponse> handleDuplicate(DuplicateResourceException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorResponse(
+                        409,
+                        "Conflict",
+                        ex.getMessage(),
+                        LocalDateTime.now()
+                ));
+    }
+
+
+    /**
+     * Catches DB-level uniqueness violations that slipped past the pre-check
+     * (e.g. two registration requests racing on the same email). Returns the
+     * same 409 + readable message so the frontend behaves identically to the
+     * pre-check path.
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> handleDataIntegrity(DataIntegrityViolationException ex) {
+        String detail = ex.getMostSpecificCause() != null ? ex.getMostSpecificCause().getMessage() : ex.getMessage();
+        String friendly = "That value is already in use. Please try a different one.";
+        if (detail != null && detail.toLowerCase().contains("email")) {
+            friendly = "An account with that email already exists. Try logging in instead.";
+        } else if (detail != null && detail.toLowerCase().contains("username")) {
+            friendly = "That username is already taken. Please choose another.";
+        }
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ErrorResponse(
+                        409,
+                        "Conflict",
+                        friendly,
                         LocalDateTime.now()
                 ));
     }

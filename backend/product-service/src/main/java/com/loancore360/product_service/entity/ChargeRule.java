@@ -43,7 +43,7 @@ public class ChargeRule {
     @Column(name = "IsDeleted", nullable = false)
     @Builder.Default
     private boolean isDeleted = false;
-    // primitive boolean — cannot be null
+    // primitive boolean - cannot be null
 
     @Column(name = "DeletedAt")
     private LocalDateTime deletedAt;

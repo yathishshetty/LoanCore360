@@ -36,7 +36,7 @@ public class CollectionsController {
         return ResponseEntity.ok(collectionsService.getHistory(loanId));
     }
 
-    // ── Resolve delinquency — COLLECTIONS + ADMIN ─────────────────────────
+    // ── Resolve delinquency - COLLECTIONS + ADMIN ─────────────────────────
     @PatchMapping("/resolve/{loanId}")
     public ResponseEntity<DelinquencyResponseDTO> resolveDelinquency(
             @PathVariable Long loanId) {

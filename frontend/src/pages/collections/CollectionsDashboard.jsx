@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AlertTriangle, Wallet, CalendarClock, AlertOctagon } from 'lucide-react';
 import { collectionsApi } from '../../api/collectionsApi';
 import StatCard from '../../components/common/StatCard';
 import Loader from '../../components/common/Loader';
@@ -43,15 +44,15 @@ const CollectionsDashboard = () => {
       </div>
 
       <div className="stats-grid">
-        <StatCard label="Total Overdue Accounts" value={overdue.length} icon="⚠️" type="danger" />
+        <StatCard label="Total Overdue Accounts" value={overdue.length} icon={<AlertTriangle size={22} strokeWidth={1.7} />} type="danger" />
         <StatCard
           label="Total Overdue Amount"
           value={formatCurrencyCompact(totalOverdue)}
-          icon="💰"
+          icon={<Wallet size={22} strokeWidth={1.7} />}
           type="warning"
         />
-        <StatCard label="0-30 Days" value={bucket0} icon="🟡" />
-        <StatCard label="90+ Days" value={bucket90} icon="🔴" type="danger" />
+        <StatCard label="0-30 Days" value={bucket0} icon={<CalendarClock size={22} strokeWidth={1.7} />} />
+        <StatCard label="90+ Days" value={bucket90} icon={<AlertOctagon size={22} strokeWidth={1.7} />} type="danger" />
       </div>
 
       <div className="stats-grid">

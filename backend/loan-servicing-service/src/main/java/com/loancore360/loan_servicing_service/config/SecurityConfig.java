@@ -33,7 +33,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/schedules/internal/**").authenticated()
                         .requestMatchers("/api/v1/servicing/internal/**").authenticated()
 
-                        // ── Mark overdue — OPERATIONS + ADMIN ─────────────
+                        // ── Mark overdue - OPERATIONS + ADMIN ─────────────
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/schedules/mark-overdue")
                         .hasAnyRole("OPERATIONS", "ADMIN")

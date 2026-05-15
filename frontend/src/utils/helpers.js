@@ -10,12 +10,12 @@ export const formatCurrency = (amount, currency = 'INR') => {
 /**
  * Compact INR formatter for KPI tiles and headlines.
  *
- * Precision-aware — we only shorten to L/Cr when the value is large enough
+ * Precision-aware - we only shorten to L/Cr when the value is large enough
  * that the rounded display isn't misleading. ₹1,00,023 (just over a lakh)
  * stays as ₹1,00,023 instead of rounding down to "₹1 L".
  *
- *      0 – 9,99,999          →  ₹9,99,999          (full INR, no decimals)
- *     10,00,000 – 99,99,999  →  ₹15.5 L            (1 decimal)
+ *      0 - 9,99,999          →  ₹9,99,999          (full INR, no decimals)
+ *     10,00,000 - 99,99,999  →  ₹15.5 L            (1 decimal)
  *     1 Cr +                 →  ₹12.5 Cr           (1 decimal)
  *
  * The 10 lakh threshold is the point where the L abbreviation starts saving
@@ -39,7 +39,7 @@ export const formatCurrencyCompact = (amount) => {
   if (abs >= 10_00_000) {
     return `${sign}₹${trimDecimal(abs / 1_00_000)} L`;
   }
-  // Below 10 lakhs — full INR with comma grouping, no decimals.
+  // Below 10 lakhs - full INR with comma grouping, no decimals.
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',

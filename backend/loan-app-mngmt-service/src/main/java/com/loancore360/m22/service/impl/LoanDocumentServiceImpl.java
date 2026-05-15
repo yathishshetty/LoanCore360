@@ -1,9 +1,11 @@
 package com.loancore360.m22.service.impl;
 
+import com.loancore360.m22.client.NotificationClient;
 import com.loancore360.m22.constant.DocumentType;
 import com.loancore360.m22.constant.LoanApplicationStatus;
 import com.loancore360.m22.constant.VerificationStatus;
 import com.loancore360.m22.dto.request.DocumentVerificationRequest;
+import com.loancore360.m22.dto.request.NotificationRequest;
 import com.loancore360.m22.dto.response.LoanDocumentResponse;
 import com.loancore360.m22.entity.LoanApplication;
 import com.loancore360.m22.entity.LoanDocument;
@@ -37,6 +39,7 @@ public class LoanDocumentServiceImpl implements LoanDocumentService {
     private final LoanDocumentRepository documentRepository;
     private final LoanApplicationRepository applicationRepository;
     private final FileStorageService fileStorageService;
+    private final NotificationClient notificationClient;
 
     @Override
     @Transactional
@@ -58,6 +61,12 @@ public class LoanDocumentServiceImpl implements LoanDocumentService {
 
         LoanDocument saved = documentRepository.save(doc);
         log.info("Uploaded document {} for application {}", saved.getDocumentId(), applicationId);
+
+        // Uploading a single document is NOT a reliable "I'm done" signal -
+        // the branch officer may have asked for multiple things. The
+        // awaitingCustomerResponse flag stays set until the customer
+        // explicitly hits "Mark as Ready for Review" on their side.
+
         return toResponse(saved);
     }
 
@@ -92,8 +101,88 @@ public class LoanDocumentServiceImpl implements LoanDocumentService {
         doc.setVerificationStatus(request.verificationStatus());
         doc.setVerificationRemarks(request.verificationRemarks());
         doc.setVerifiedDate(LocalDateTime.now());
+        LoanDocument saved = documentRepository.save(doc);
         log.info("Document {} verification status set to {}", documentId, request.verificationStatus());
-        return toResponse(documentRepository.save(doc));
+
+        // Rejecting any document means the customer has to re-upload it before
+        // the application can move forward. Flip the parent application's
+        // awaitingCustomerResponse flag so the app leaves the branch officer's
+        // active Draft queue and shows the "Awaiting your response" banner on
+        // the customer side. Verifying a document does NOT touch the flag -
+        // the customer might still have other rejected docs to fix.
+        if (saved.getVerificationStatus() == VerificationStatus.REJECTED
+                && saved.getLoanApplication().getStatus() == LoanApplicationStatus.DRAFT) {
+            LoanApplication app = saved.getLoanApplication();
+            app.setAwaitingCustomerResponse(Boolean.TRUE);
+            String docType = saved.getDocumentType().name();
+            String reason = (request.verificationRemarks() != null && !request.verificationRemarks().isBlank())
+                    ? request.verificationRemarks()
+                    : "no reason given";
+            app.setRemarks(docType + " document was rejected: " + reason
+                    + ". Please re-upload it from the My Documents page.");
+            applicationRepository.save(app);
+            log.info("Application {} flipped to awaitingCustomerResponse after document {} rejection",
+                    applicationId, documentId);
+        }
+
+        notifyCustomerOfVerificationDecision(saved, request.verificationRemarks());
+
+        return toResponse(saved);
+    }
+
+    /**
+     * Branch-officer-level document decisions must reach the customer too.
+     * VERIFIED   -> "your document was accepted"
+     * REJECTED   -> "your document was rejected, here's why, please re-upload"
+     * PENDING    -> nothing (status reset, no actionable change for the customer)
+     *
+     * If the customer record has no portal user attached, log loudly so the
+     * branch officer follows up out of band instead of silently failing.
+     */
+    private void notifyCustomerOfVerificationDecision(LoanDocument doc, String remarks) {
+        VerificationStatus status = doc.getVerificationStatus();
+        if (status != VerificationStatus.VERIFIED && status != VerificationStatus.REJECTED) {
+            return;
+        }
+
+        LoanApplication app = doc.getLoanApplication();
+        Long customerUserId = app.getCustomer().getUserId();
+        Long applicationId  = app.getApplicationId();
+        Long documentId     = doc.getDocumentId();
+        String docType      = doc.getDocumentType().name();
+
+        if (customerUserId == null) {
+            log.warn("Document {} marked {} on application {}, but customer {} has no portal "
+                            + "account (userId is null). Notification was NOT sent.",
+                    documentId, status, applicationId, app.getCustomer().getCustomerId());
+            return;
+        }
+
+        String message;
+        if (status == VerificationStatus.VERIFIED) {
+            message = "Your " + docType + " document for application #" + applicationId
+                    + " has been verified by the branch officer.";
+        } else {
+            String reason = (remarks != null && !remarks.isBlank())
+                    ? " Reason: " + remarks
+                    : "";
+            message = "Your " + docType + " document for application #" + applicationId
+                    + " was rejected by the branch officer." + reason
+                    + " Please re-upload it from the My Documents page.";
+        }
+
+        try {
+            notificationClient.sendNotification(new NotificationRequest(
+                    customerUserId,
+                    applicationId,
+                    message,
+                    "APPLICATION_STATUS",
+                    app.getStatus().name()
+            ));
+        } catch (Exception e) {
+            log.warn("Notification failed for document {} {} on application {}: {}",
+                    documentId, status, applicationId, e.getMessage());
+        }
     }
 
     @Override

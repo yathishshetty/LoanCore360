@@ -46,7 +46,7 @@ class LoanApplicationControllerTest {
         sampleResponse = new LoanApplicationResponse(
                 10L, 1L, "Akash Raj", "akash@email.com",
                 3L, BigDecimal.valueOf(500000), 60,
-                LocalDateTime.now(), "DRAFT", null, 0
+                LocalDateTime.now(), "DRAFT", null, 0, false
         );
         sampleRequest = new LoanApplicationRequest(1L, 3L, BigDecimal.valueOf(500000), 60, null);
     }
@@ -162,7 +162,7 @@ class LoanApplicationControllerTest {
             LoanApplicationResponse submitted = new LoanApplicationResponse(
                     10L, 1L, "Akash Raj", "akash@email.com",
                     3L, BigDecimal.valueOf(500000), 60,
-                    LocalDateTime.now(), "SUBMITTED", null, 0
+                    LocalDateTime.now(), "SUBMITTED", null, 0, false
             );
             when(applicationService.submitApplication(10L)).thenReturn(submitted);
 

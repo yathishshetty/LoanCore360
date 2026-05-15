@@ -70,7 +70,7 @@ public class InterestRuleServiceImpl implements InterestRuleService {
         InterestRule rule = fetchRuleOrThrow(productId, ruleId);
 
         // Block update if rule is currently active
-        // An active rule may have loans running against it — rate cannot change
+        // An active rule may have loans running against it - rate cannot change
         if (isRuleCurrentlyActive(rule)) {
             throw new BusinessValidationException(
                 "Cannot update an active interest rule. " +
@@ -123,7 +123,7 @@ public class InterestRuleServiceImpl implements InterestRuleService {
     public void deleteRule(Long productId, Long ruleId) {
         InterestRule rule = fetchRuleOrThrow(productId, ruleId);
 
-        // Cannot soft-delete an active rule — close it first
+        // Cannot soft-delete an active rule - close it first
         if (isRuleCurrentlyActive(rule)) {
             throw new BusinessValidationException(
                 "Cannot delete an active interest rule. " +

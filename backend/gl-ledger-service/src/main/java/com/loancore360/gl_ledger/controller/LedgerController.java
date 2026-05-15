@@ -28,7 +28,7 @@ public class LedgerController {
     public ResponseEntity<ApiResponse<LedgerEntryResponse>> postEntry(
             @Valid @RequestBody LedgerEntryRequest request) {
 
-        log.info("POST /entries — loanAccountId={} type={} amount={}",
+        log.info("POST /entries - loanAccountId={} type={} amount={}",
                 request.getLoanAccountId(),
                 request.getEntryType(),
                 request.getAmount());
@@ -44,14 +44,14 @@ public class LedgerController {
     // GET /api/v1/ledger/account/{loanAccountId}
     // Get all entries for a loan account
     //
-    // @PathVariable — extracts loanAccountId from the URL
+    // @PathVariable - extracts loanAccountId from the URL
     // Example: GET /api/v1/ledger/account/42 → loanAccountId = 42
     // ─────────────────────────────────────────────────────────────
     @GetMapping("/account/{loanAccountId}")
     public ResponseEntity<ApiResponse<List<LedgerEntryResponse>>> getEntriesForAccount(
             @PathVariable Long loanAccountId) {
 
-        log.info("GET /account/{} — fetching all entries", loanAccountId);
+        log.info("GET /account/{} - fetching all entries", loanAccountId);
 
         List<LedgerEntryResponse> entries = ledgerService.getEntriesForAccount(loanAccountId);
         return ResponseEntity.ok(ApiResponse.success(entries));
@@ -61,7 +61,7 @@ public class LedgerController {
     // GET /api/v1/ledger/account/{loanAccountId}/type?entryType=DEBIT
     // Get entries filtered by DEBIT or CREDIT
     //
-    // @RequestParam — reads from URL query string: ?entryType=DEBIT
+    // @RequestParam - reads from URL query string: ?entryType=DEBIT
     // Spring automatically converts "DEBIT" string → EntryType.DEBIT enum
     // ─────────────────────────────────────────────────────────────
     @GetMapping("/account/{loanAccountId}/type")

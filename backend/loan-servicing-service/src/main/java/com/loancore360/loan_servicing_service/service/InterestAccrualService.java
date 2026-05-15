@@ -88,7 +88,7 @@ public class InterestAccrualService {
 
         } catch (Exception e) {
             // GL failure must NOT roll back accrual
-            log.error("GL entry failed for accrualId={} — {}",
+            log.error("GL entry failed for accrualId={} - {}",
                     saved.getAccrualId(), e.getMessage());
         }
 
@@ -144,7 +144,7 @@ public class InterestAccrualService {
             throw new ResourceNotFoundException(
                     "Loan account not found: " + loanAccountId);
         } catch (Exception e) {
-            log.error("Failed to verify loan account {} — {}", loanAccountId, e.getMessage());
+            log.error("Failed to verify loan account {} - {}", loanAccountId, e.getMessage());
             throw new ResourceNotFoundException(
                     "Loan account not found: " + loanAccountId);
         }

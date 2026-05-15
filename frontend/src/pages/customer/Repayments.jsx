@@ -50,7 +50,7 @@ const Repayments = () => {
     }
     setPaying(true);
     try {
-      // repaymentApi.recordRepayment(loanAccountId, {...rest}) — the helper
+      // repaymentApi.recordRepayment(loanAccountId, {...rest}) - the helper
       // merges loanAccountId into the body, so we don't include it here.
       await repaymentApi.recordRepayment(parseInt(loanAccountId, 10), {
         amount: parseFloat(formData.amount),

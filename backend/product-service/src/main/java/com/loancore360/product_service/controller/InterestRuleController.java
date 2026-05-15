@@ -58,7 +58,7 @@ public class InterestRuleController {
     }
 
     @PatchMapping("/{ruleId}/close")
-    // Correct way to end an active rule — sets effectiveTo only
+    // Correct way to end an active rule - sets effectiveTo only
     public ResponseEntity<ApiResponse<InterestRuleResponse>> closeRule(
             @PathVariable Long productId,
             @PathVariable Long ruleId,
@@ -68,7 +68,7 @@ public class InterestRuleController {
     }
 
     @DeleteMapping("/{ruleId}")
-    // Only allowed for inactive/future rules — active rules must be closed first
+    // Only allowed for inactive/future rules - active rules must be closed first
     public ResponseEntity<ApiResponse<Void>> deleteRule(
             @PathVariable Long productId,
             @PathVariable Long ruleId) {

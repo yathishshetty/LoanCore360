@@ -138,7 +138,7 @@ public class CreditAppraisalService {
             log.warn("Notification failed for UNDER_REVIEW: {}", e.getMessage());
         }
 
-        // No appraisal row is created here on purpose — that's the approver's job
+        // No appraisal row is created here on purpose - that's the approver's job
         // when they hit POST /appraisal/submit. Return an empty placeholder response
         // so the trigger caller has a non-null reply.
         return new AppraisalResponse(null, applicationId, analystId, null, null, null, null);
@@ -157,7 +157,7 @@ public class CreditAppraisalService {
     }
 
     /**
-     * Risk band classification for a credit score on the 0–1000 scale.
+     * Risk band classification for a credit score on the 0-1000 scale.
      * Thresholds mirror the conventions of bureau scores (e.g. CIBIL/Experian):
      *   - 750 and above:        LOW risk (good/excellent borrower)
      *   - 500 to 749 inclusive: MEDIUM risk (fair, requires careful review)

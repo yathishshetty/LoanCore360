@@ -6,7 +6,7 @@ public class ResourceNotFoundException extends RuntimeException {
         super(message);
     }
 
-    // Static factory method — convenient way to create with standard message
+    // Static factory method - convenient way to create with standard message
     // Usage: throw ResourceNotFoundException.of("LedgerEntry", 42L)
     // Result: "LedgerEntry not found with id: 42"
     public static ResourceNotFoundException of(String resource, Long id) {

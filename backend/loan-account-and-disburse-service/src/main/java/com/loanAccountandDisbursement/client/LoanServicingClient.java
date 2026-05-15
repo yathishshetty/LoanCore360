@@ -25,7 +25,7 @@ public interface LoanServicingClient {
     List<ScheduleItem> getSchedule(@PathVariable("loanAccountId") Long loanAccountId);
 
     // Returns { "principalRepaidByLoan": { "<loanAccountId>": <amount>, ... } }
-    // — total successful PRINCIPAL-component repayments per loan. Used by
+    // - total successful PRINCIPAL-component repayments per loan. Used by
     // LoanAnalyticsService to compute outstanding principal without joining
     // to the repayment table (which lives in loan_servicing_db).
     @GetMapping("/api/v1/servicing/internal/analytics/principal-repaid-by-loan")

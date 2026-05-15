@@ -27,7 +27,7 @@ public class LoanAccountController {
         return service.createLoanAccount(dto);
     }
 
-    // List all loan accounts — used by the Operations dashboard and Loan Accounts page.
+    // List all loan accounts - used by the Operations dashboard and Loan Accounts page.
     @GetMapping
     public List<LoanAccount> getAllLoans() {
         return service.getAllLoans();
@@ -47,13 +47,13 @@ public class LoanAccountController {
         return service.getLoanAccount(id);
     }
 
-    // ── Chain 5 & 7 — auto-close and NPA flip ────────────────────────────────
+    // ── Chain 5 & 7 - auto-close and NPA flip ────────────────────────────────
     @PostMapping("/{id}/status")
     public LoanAccount updateStatus(@PathVariable Long id,
                                     @RequestBody StatusUpdateRequest request) {
         return service.updateStatus(id, request.getStatus());
     }
-    // ── Chain 7 — internal NPA flip from delinquency-service ─────────────────
+    // ── Chain 7 - internal NPA flip from delinquency-service ─────────────────
     @PostMapping("/internal/{id}/status")
     public LoanAccount updateStatusInternal(@PathVariable Long id,
                                             @RequestBody StatusUpdateRequest request) {

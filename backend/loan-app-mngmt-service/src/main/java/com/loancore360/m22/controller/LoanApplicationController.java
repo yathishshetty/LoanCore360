@@ -4,6 +4,7 @@ import com.loancore360.m22.constant.LoanApplicationStatus;
 import com.loancore360.m22.dto.request.InternalStatusUpdateRequest;
 import com.loancore360.m22.dto.request.LoanApplicationRequest;
 import com.loancore360.m22.dto.request.LoanApplicationUpdateRequest;
+import com.loancore360.m22.dto.request.RequestInfoRequest;
 import com.loancore360.m22.dto.request.StatusUpdateRequest;
 import com.loancore360.m22.dto.response.ApiResponse;
 import com.loancore360.m22.dto.response.EligibilityResponse;
@@ -31,7 +32,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/applications")
 @RequiredArgsConstructor
-@Tag(name = "Loan Application Management", description = "APIs for the full lifecycle of loan applications — create, submit, update, track, eligibility")
+@Tag(name = "Loan Application Management", description = "APIs for the full lifecycle of loan applications - create, submit, update, track, eligibility")
 public class LoanApplicationController {
 
     private final LoanApplicationService applicationService;
@@ -99,7 +100,7 @@ public class LoanApplicationController {
     }
 
     @GetMapping("/statistics")
-    @Operation(summary = "Get application statistics — count by status")
+    @Operation(summary = "Get application statistics - count by status")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getApplicationStatistics() {
         return ResponseEntity.ok(ApiResponse.ok(applicationService.getApplicationStatistics()));
     }
@@ -143,6 +144,31 @@ public class LoanApplicationController {
             @PathVariable Long id,
             @RequestParam String remarks) {
         return ResponseEntity.ok(ApiResponse.ok("Remarks updated", applicationService.updateRemarks(id, remarks)));
+    }
+
+    @PostMapping("/{id}/request-info")
+    @Operation(
+            summary = "Branch officer requests more info from the customer before submitting",
+            description = "Only allowed on DRAFT applications. Overwrites remarks with the reason and notifies the customer."
+    )
+    public ResponseEntity<ApiResponse<LoanApplicationResponse>> requestMoreInfo(
+            @PathVariable Long id,
+            @Valid @RequestBody RequestInfoRequest request) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                "Customer notified. Application returned for more info.",
+                applicationService.requestMoreInfoFromCustomer(id, request.reason())));
+    }
+
+    @PostMapping("/{id}/ready-for-review")
+    @Operation(
+            summary = "Customer confirms they've addressed the branch officer's request",
+            description = "Clears the awaiting-customer flag so the application returns to the branch officer's active queue. Only valid on DRAFT applications where the branch officer had requested more info."
+    )
+    public ResponseEntity<ApiResponse<LoanApplicationResponse>> markReadyForReview(
+            @PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.ok(
+                "Marked ready. Your branch officer will review again shortly.",
+                applicationService.markReadyForReview(id)));
     }
 
     // ─── DELETE ───────────────────────────────────────────────────────────────

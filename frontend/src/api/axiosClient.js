@@ -7,7 +7,7 @@ const axiosClient = axios.create({
   timeout: 15000,
 });
 
-// Request interceptor — attach JWT.
+// Request interceptor - attach JWT.
 axiosClient.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('token');
@@ -25,7 +25,7 @@ axiosClient.interceptors.request.use(
 // 1. Unwrap the standard ApiResponse envelope so callers get `data` directly.
 // 2. Globally turn backend errors into a tasteful UX:
 //      • Silent for `silent: true` callers (expected 404s during lookups).
-//      • Silent for 401 / 403 — we log out & redirect on session expiry, and
+//      • Silent for 401 / 403 - we log out & redirect on session expiry, and
 //        permission errors should never reach the user in a finished demo.
 //      • Single user-friendly toast for genuine "the server choked" cases.
 //      • Surface ONLY the backend's own user-facing messages (BusinessException
@@ -35,7 +35,7 @@ axiosClient.interceptors.request.use(
 
 const FRIENDLY_FALLBACK = "We couldn't complete that just now. Please try again.";
 
-// A message is "user-friendly" if it's a short business-rule sentence — not
+// A message is "user-friendly" if it's a short business-rule sentence - not
 // an HTTP status string or a JSON parse error. The backend's BusinessException
 // returns short prose sentences ("Only DRAFT applications can be deleted.")
 // which are safe to display verbatim.
@@ -73,13 +73,13 @@ axiosClient.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    // Auth flow handling — never show raw 401 to the user.
+    // Auth flow handling - never show raw 401 to the user.
     if (status === 401) {
       if (!url.includes('/auth/login') && !url.includes('/auth/register')) {
         localStorage.removeItem('token');
         localStorage.removeItem('user');
         localStorage.removeItem('customerId');
-        // Don't toast — the redirect to /login is signal enough. Toasts
+        // Don't toast - the redirect to /login is signal enough. Toasts
         // saying "session expired" feel apologetic and toy-like.
         if (window.location.pathname !== '/login') {
           window.location.href = '/login';
@@ -105,15 +105,25 @@ axiosClient.interceptors.response.use(
     }
 
     // 404s mostly come from "fetch X by Y" lookups that legitimately found
-    // nothing — same handling as silent.
+    // nothing - same handling as silent.
     if (status === 404) {
       return Promise.reject(error);
     }
 
     // 422 = a business rule was violated. The backend hands us a clean
-    // sentence in `message` — that's safe to show.
+    // sentence in `message` - that's safe to show.
     if (status === 422 && looksLikeBusinessMessage(backendMessage)) {
       toast.error(backendMessage);
+      return Promise.reject(error);
+    }
+
+    // 409 = uniqueness conflict (e.g. registering with an email or username
+    // that already exists). The backend hands us a specific actionable
+    // sentence - surface it instead of the generic fallback.
+    if (status === 409) {
+      toast.error(
+        looksLikeBusinessMessage(backendMessage) ? backendMessage : FRIENDLY_FALLBACK
+      );
       return Promise.reject(error);
     }
 
@@ -126,7 +136,7 @@ axiosClient.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    // 5xx + network failure — generic line, no scary "Server error" text.
+    // 5xx + network failure - generic line, no scary "Server error" text.
     // eslint-disable-next-line no-console
     console.error('[axios] downstream error', { status, url, error });
     toast.error(FRIENDLY_FALLBACK);

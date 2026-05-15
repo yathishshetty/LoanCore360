@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { TrendingUp } from 'lucide-react';
 import { loanAccountApi } from '../../api/loanAccountApi';
 import { repaymentApi } from '../../api/repaymentApi';
 import Loader from '../../components/common/Loader';
@@ -57,7 +58,7 @@ const InterestAccrual = () => {
       // Backend requires interestAmount > 0. Until the backend computes it itself,
       // we approximate it client-side using the loan's sanctioned amount and rate:
       //   period interest = sanctioned × (rate/100) × (days in period / 365)
-      // This is a simple straight-line approximation — fine for the demo flow.
+      // This is a simple straight-line approximation - fine for the demo flow.
       // In a real bank, interest is computed by the loan-servicing service based
       // on actual outstanding principal, not sanctioned amount.
       const loan = loans.find((l) => String(l.loanAccountId) === String(selectedId));
@@ -127,7 +128,7 @@ const InterestAccrual = () => {
         <div className="card">
           <h3 className="card-title">Accrual History</h3>
           {accruals.length === 0 ? (
-            <EmptyState icon="📈" title="No accruals posted" />
+            <EmptyState icon={<TrendingUp size={28} strokeWidth={1.6} />} title="No accruals posted" />
           ) : (
             <div className="table-container">
               <table className="table">

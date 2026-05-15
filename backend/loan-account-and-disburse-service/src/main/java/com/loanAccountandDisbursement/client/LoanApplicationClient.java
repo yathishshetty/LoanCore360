@@ -22,11 +22,11 @@ public interface LoanApplicationClient {
 
     /**
      * List every application owned by a given customer. We bounce through
-     * this so we can find which LoanAccount rows belong to a customer —
+     * this so we can find which LoanAccount rows belong to a customer -
      * LoanAccount itself only stores applicationId, not customerId.
      *
      * The inbound JWT is forwarded by FeignClientConfig, so the call is
-     * authenticated as the user who originated the request — and the
+     * authenticated as the user who originated the request - and the
      * downstream security on this endpoint allows CUSTOMER / BRANCH_OFFICER /
      * APPROVER / OPERATIONS / ADMIN.
      */

@@ -4,6 +4,7 @@ import { useAuth } from './context/AuthContext';
 import { ROLES, ROLE_HOMEPAGE } from './utils/constants';
 
 import ProtectedRoute from './routes/ProtectedRoute';
+import RequireCustomerProfile from './routes/RequireCustomerProfile';
 import MainLayout from './components/layout/MainLayout';
 
 // Auth pages
@@ -95,12 +96,50 @@ const App = () => {
           element={
             <ProtectedRoute allowedRoles={[ROLES.CUSTOMER]}>
               <Routes>
+                {/* Dashboard is always accessible - it hosts the profile setup form */}
                 <Route path="dashboard" element={<CustomerDashboard />} />
-                <Route path="apply" element={<ApplyLoan />} />
-                <Route path="applications" element={<MyApplications />} />
-                <Route path="loans" element={<MyLoans />} />
-                <Route path="repayments" element={<Repayments />} />
-                <Route path="documents" element={<MyDocuments />} />
+
+                {/* All other customer routes require a completed profile */}
+                <Route
+                  path="apply"
+                  element={
+                    <RequireCustomerProfile>
+                      <ApplyLoan />
+                    </RequireCustomerProfile>
+                  }
+                />
+                <Route
+                  path="applications"
+                  element={
+                    <RequireCustomerProfile>
+                      <MyApplications />
+                    </RequireCustomerProfile>
+                  }
+                />
+                <Route
+                  path="loans"
+                  element={
+                    <RequireCustomerProfile>
+                      <MyLoans />
+                    </RequireCustomerProfile>
+                  }
+                />
+                <Route
+                  path="repayments"
+                  element={
+                    <RequireCustomerProfile>
+                      <Repayments />
+                    </RequireCustomerProfile>
+                  }
+                />
+                <Route
+                  path="documents"
+                  element={
+                    <RequireCustomerProfile>
+                      <MyDocuments />
+                    </RequireCustomerProfile>
+                  }
+                />
               </Routes>
             </ProtectedRoute>
           }

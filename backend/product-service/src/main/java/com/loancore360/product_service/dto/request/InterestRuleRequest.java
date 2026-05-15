@@ -12,7 +12,7 @@ public class InterestRuleRequest {
 
     /**
      * Annual rate stored as DECIMAL(5,2).
-     * Max: 999.99 — but business-wise we cap at 100%.
+     * Max: 999.99 - but business-wise we cap at 100%.
      */
 
     @NotNull(message = "Interest rate is required")

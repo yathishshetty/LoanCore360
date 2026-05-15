@@ -25,7 +25,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/customers")
 @RequiredArgsConstructor
-@Tag(name = "Customer Management", description = "APIs for managing bank customers — create, retrieve, update, delete, KYC and eligibility")
+@Tag(name = "Customer Management", description = "APIs for managing bank customers - create, retrieve, update, delete, KYC and eligibility")
 public class CustomerController {
 
     private final CustomerService customerService;
@@ -97,7 +97,7 @@ public class CustomerController {
     }
 
     @GetMapping("/statistics")
-    @Operation(summary = "Get customer statistics — totals by status and segment")
+    @Operation(summary = "Get customer statistics - totals by status and segment")
     public ResponseEntity<ApiResponse<Map<String, Object>>> getCustomerStatistics() {
         return ResponseEntity.ok(ApiResponse.ok(customerService.getCustomerStatistics()));
     }

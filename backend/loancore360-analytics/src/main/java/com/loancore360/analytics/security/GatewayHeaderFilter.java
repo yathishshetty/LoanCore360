@@ -75,7 +75,7 @@ public class GatewayHeaderFilter extends OncePerRequestFilter {
                     request.setAttribute("username", parsedUsername);
 
                 } catch (Exception e) {
-                    // Invalid token — let Spring Security handle
+                    // Invalid token - let Spring Security handle
                 }
             }
         }

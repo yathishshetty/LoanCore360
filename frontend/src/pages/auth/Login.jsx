@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { Check } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ROLE_HOMEPAGE } from '../../utils/constants';
 import './Auth.css';
@@ -36,15 +37,23 @@ const Login = () => {
         </div>
         <h2>Core Banking Loan Management</h2>
         <p>
-          Manage the complete lifecycle of retail and corporate loans — from
+          Manage the complete lifecycle of retail and corporate loans, from
           origination, appraisal, and approval to disbursement, servicing, and
           collections.
         </p>
         <div className="auth-features">
-          <div>✓ Real-time loan processing</div>
-          <div>✓ Automated EMI scheduling</div>
-          <div>✓ Risk-based credit appraisal</div>
-          <div>✓ Comprehensive reporting</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Check size={16} strokeWidth={2.2} /> Real-time loan processing
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Check size={16} strokeWidth={2.2} /> Automated EMI scheduling
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Check size={16} strokeWidth={2.2} /> Risk-based credit appraisal
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <Check size={16} strokeWidth={2.2} /> Comprehensive reporting
+          </div>
         </div>
       </div>
       <div className="auth-right">

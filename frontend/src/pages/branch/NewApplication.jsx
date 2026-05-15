@@ -110,7 +110,7 @@ const NewApplication = () => {
                 <option value="">Select a customer</option>
                 {customers.map((c) => (
                   <option key={c.customerId} value={c.customerId}>
-                    #{c.customerId} — {c.name} ({c.contactInfo})
+                    #{c.customerId} · {c.name} ({c.contactInfo})
                   </option>
                 ))}
               </select>

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Briefcase } from 'lucide-react';
 import { loanAccountApi } from '../../api/loanAccountApi';
 import { repaymentApi } from '../../api/repaymentApi';
 import Loader from '../../components/common/Loader';
@@ -89,7 +90,7 @@ const OpsRepayments = () => {
       <div className="card">
         <h3 className="card-title">Select Loan Account</h3>
         {loans.length === 0 ? (
-          <EmptyState icon="💼" title="No active loans" />
+          <EmptyState icon={<Briefcase size={28} strokeWidth={1.6} />} title="No active loans" />
         ) : (
           <div className="table-container">
             <table className="table">

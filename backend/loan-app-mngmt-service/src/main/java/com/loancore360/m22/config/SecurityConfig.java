@@ -46,16 +46,16 @@ public class SecurityConfig {
                                 "/api/v1/customers/**").hasAnyRole("BRANCH_OFFICER", "ADMIN", "CUSTOMER")
                         .requestMatchers(HttpMethod.PUT,
                                 "/api/v1/customers/**").hasAnyRole("BRANCH_OFFICER", "ADMIN")
-                        // submit — BRANCH_OFFICER only
+                        // submit - BRANCH_OFFICER only
                         .requestMatchers(HttpMethod.PATCH,
                                 "/api/v1/applications/*/submit").hasAnyRole("BRANCH_OFFICER", "ADMIN")
-                        // remarks — BRANCH_OFFICER only
+                        // remarks - BRANCH_OFFICER only
                         .requestMatchers(HttpMethod.PATCH,
                                 "/api/v1/applications/*/remarks").hasAnyRole("BRANCH_OFFICER", "ADMIN")
-                        // internal status — appraisal-service only (JWT fallback)
+                        // internal status - appraisal-service only (JWT fallback)
                         .requestMatchers(HttpMethod.PATCH,
                                 "/api/v1/applications/internal/*/status").authenticated()
-// direct status update — locked down, nobody calls this directly
+// direct status update - locked down, nobody calls this directly
                         .requestMatchers(HttpMethod.PATCH,
                                 "/api/v1/applications/*/status").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE,
@@ -72,13 +72,19 @@ public class SecurityConfig {
                         // PATCH /submit is intentionally restricted to BRANCH_OFFICER only
                         // (already configured above), so the customer cannot escalate their
                         // own draft past Stage 1.
+                        //
+                        // request-info - branch officer asks customer for more info.
+                        // Must come BEFORE the broader POST rule, otherwise CUSTOMER
+                        // would be able to call it on their own applications.
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/v1/applications/*/request-info").hasAnyRole("BRANCH_OFFICER", "ADMIN")
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/applications/**").hasAnyRole("BRANCH_OFFICER", "ADMIN", "CUSTOMER")
                         .requestMatchers(HttpMethod.PUT,
                                 "/api/v1/applications/**").hasAnyRole("BRANCH_OFFICER", "ADMIN")
                         .requestMatchers(HttpMethod.PATCH,
                                 "/api/v1/applications/**").hasAnyRole("BRANCH_OFFICER", "ADMIN")
-                        // DELETE — customer can delete their OWN DRAFT applications
+                        // DELETE - customer can delete their OWN DRAFT applications
                         // (the service layer enforces status == DRAFT).
                         .requestMatchers(HttpMethod.DELETE,
                                 "/api/v1/applications/**").hasAnyRole("ADMIN", "CUSTOMER")
@@ -94,11 +100,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/applications/*/documents/**").hasAnyRole(
                                 "BRANCH_OFFICER", "ADMIN", "APPROVER", "CUSTOMER")
-                        // Verification is still a privileged action — keep it branch-officer/admin only.
+                        // Verification is still a privileged action - keep it branch-officer/admin only.
                         .requestMatchers(HttpMethod.PATCH,
                                 "/api/v1/applications/*/documents/**").hasAnyRole("BRANCH_OFFICER", "ADMIN")
                         // Customer can delete their own uploaded docs but ONLY
-                        // while the application is still DRAFT — service layer
+                        // while the application is still DRAFT - service layer
                         // enforces that check.
                         .requestMatchers(HttpMethod.DELETE,
                                 "/api/v1/applications/*/documents/**").hasAnyRole("ADMIN", "CUSTOMER")
@@ -111,7 +117,7 @@ public class SecurityConfig {
                         .anyRequest().authenticated()
                 )
                 // ✅ GatewayHeaderFilter replaces JwtAuthenticationFilter
-                // No JWT parsing — reads X-User-Id, X-Role, X-Username from gateway
+                // No JWT parsing - reads X-User-Id, X-Role, X-Username from gateway
                 .addFilterBefore(gatewayHeaderFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

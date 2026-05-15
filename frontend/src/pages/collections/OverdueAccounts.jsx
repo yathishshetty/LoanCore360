@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { CheckCircle2 } from 'lucide-react';
 import { collectionsApi } from '../../api/collectionsApi';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
@@ -78,7 +79,7 @@ const OverdueAccounts = () => {
         </div>
 
         {filtered.length === 0 ? (
-          <EmptyState icon="✅" title="No overdue accounts" />
+          <EmptyState icon={<CheckCircle2 size={28} strokeWidth={1.6} />} title="No overdue accounts" />
         ) : (
           <div className="table-container">
             <table className="table">

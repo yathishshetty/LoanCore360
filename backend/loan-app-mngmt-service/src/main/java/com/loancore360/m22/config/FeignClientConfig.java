@@ -11,7 +11,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
  * services (notification-service, identity-service, product-service, etc.)
  * see the original user's identity.
  *
- * X-User-Id / X-Role / X-Username headers are NOT forwarded — those are
+ * X-User-Id / X-Role / X-Username headers are NOT forwarded - those are
  * gateway-injected on user-facing inbound traffic only. Service-to-service
  * traffic must carry the user's JWT, which the downstream's
  * GatewayHeaderFilter will parse to reconstruct the same SecurityContext.

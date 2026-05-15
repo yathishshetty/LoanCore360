@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Clock, Wallet, Gem } from 'lucide-react';
 import { applicationApi } from '../../api/applicationApi';
 import StatCard from '../../components/common/StatCard';
 import Loader from '../../components/common/Loader';
@@ -44,9 +45,9 @@ const ApproverDashboard = () => {
       </div>
 
       <div className="stats-grid">
-        <StatCard label="Pending Approvals" value={pending.length} icon="⏳" type="warning" />
-        <StatCard label="Total Pending Value" value={formatCurrencyCompact(totalAmount)} icon="💰" />
-        <StatCard label="High Value (>10L)" value={highValue} icon="💎" type="danger" />
+        <StatCard label="Pending Approvals" value={pending.length} icon={<Clock size={22} strokeWidth={1.7} />} type="warning" />
+        <StatCard label="Total Pending Value" value={formatCurrencyCompact(totalAmount)} icon={<Wallet size={22} strokeWidth={1.7} />} />
+        <StatCard label="High Value (>10L)" value={highValue} icon={<Gem size={22} strokeWidth={1.7} />} type="danger" />
       </div>
 
       <div className="card">

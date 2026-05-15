@@ -41,11 +41,11 @@ public class SecurityConfig {
                         // ── Actuator ───────────────────────────────────────
                         .requestMatchers("/actuator/**").permitAll()
 
-                        // ── Analytics KPIs — ADMIN only ────────────────────
+                        // ── Analytics KPIs - ADMIN only ────────────────────
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/analytics/**").hasRole("ADMIN")
 
-                        // ── Reports — ADMIN only ───────────────────────────
+                        // ── Reports - ADMIN only ───────────────────────────
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/reports/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET,

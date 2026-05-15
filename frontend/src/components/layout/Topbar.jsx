@@ -40,7 +40,7 @@ const Topbar = () => {
     };
   }, [fetchUnread]);
 
-  // Refresh the unread count every time the route changes too — visiting the
+  // Refresh the unread count every time the route changes too - visiting the
   // notifications page (or leaving it) should always reflect the latest count.
   useEffect(() => {
     fetchUnread();

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Receipt } from 'lucide-react';
 import { productApi } from '../../api/productApi';
 import Loader from '../../components/common/Loader';
 import EmptyState from '../../components/common/EmptyState';
@@ -12,7 +13,7 @@ const Charges = () => {
   const [charges, setCharges] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
-  // ChargeMode wire values are uppercase (FLAT / PERCENT) — see
+  // ChargeMode wire values are uppercase (FLAT / PERCENT) - see
   // utils/constants.js note and ChargeMode enum @JsonProperty annotations.
   const [formData, setFormData] = useState({
     chargeType: 'Processing',
@@ -95,7 +96,7 @@ const Charges = () => {
             </button>
           </div>
           {charges.length === 0 ? (
-            <EmptyState icon="💵" title="No charges configured" />
+            <EmptyState icon={<Receipt size={28} strokeWidth={1.6} />} title="No charges configured" />
           ) : (
             <div className="table-container">
               <table className="table">

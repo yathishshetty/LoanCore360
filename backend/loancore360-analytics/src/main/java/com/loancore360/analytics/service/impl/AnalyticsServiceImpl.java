@@ -93,11 +93,11 @@ public class AnalyticsServiceImpl implements AnalyticsService {
     public OverdueReportDto getOverdueReport() {
         log.debug("Fetching Overdue Report via Feign");
 
-        // Step 1 — get bucket + loanAccountIds from delinquency-service
+        // Step 1 - get bucket + loanAccountIds from delinquency-service
         Map<String, Object> delinquencyData =
                 delinquencyAnalyticsClient.getOverdueReport();
 
-        // Step 2 — get overdue amounts per loan from loan-servicing-service
+        // Step 2 - get overdue amounts per loan from loan-servicing-service
         Map<String, Object> servicingData =
                 loanServicingAnalyticsClient.getOverdueAmountsByLoan();
 
@@ -109,7 +109,7 @@ public class AnalyticsServiceImpl implements AnalyticsService {
                     v != null ? new BigDecimal(v.toString()) : BigDecimal.ZERO));
         }
 
-        // Step 3 — combine
+        // Step 3 - combine
         List<Map<String, Object>> rawBuckets =
                 (List<Map<String, Object>>) delinquencyData.get("buckets");
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Users, FilePlus, Upload, CheckCircle2 } from 'lucide-react';
 import { applicationApi } from '../../api/applicationApi';
 import { customerApi } from '../../api/customerApi';
 import StatCard from '../../components/common/StatCard';
@@ -53,10 +54,10 @@ const BranchDashboard = () => {
       </div>
 
       <div className="stats-grid">
-        <StatCard label="Total Customers" value={customerCount} icon="👥" />
-        <StatCard label="Draft Applications" value={draftCount} icon="📝" />
-        <StatCard label="Submitted / In Review" value={submittedCount} icon="📤" type="warning" />
-        <StatCard label="Approved" value={approvedCount} icon="✅" type="success" />
+        <StatCard label="Total Customers" value={customerCount} icon={<Users size={22} strokeWidth={1.7} />} />
+        <StatCard label="Draft Applications" value={draftCount} icon={<FilePlus size={22} strokeWidth={1.7} />} />
+        <StatCard label="Submitted / In Review" value={submittedCount} icon={<Upload size={22} strokeWidth={1.7} />} type="warning" />
+        <StatCard label="Approved" value={approvedCount} icon={<CheckCircle2 size={22} strokeWidth={1.7} />} type="success" />
       </div>
 
       <div className="card">

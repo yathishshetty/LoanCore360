@@ -33,12 +33,12 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/api/collections/internal/**").authenticated()
 
-                        // ── Resolve — COLLECTIONS + ADMIN ─────────────────
+                        // ── Resolve - COLLECTIONS + ADMIN ─────────────────
                         .requestMatchers(HttpMethod.PATCH,
                                 "/api/collections/resolve/**")
                         .hasAnyRole("COLLECTIONS", "ADMIN")
 
-                        // ── Collections — COLLECTIONS owns this module ─────
+                        // ── Collections - COLLECTIONS owns this module ─────
                         .requestMatchers(
                                 "/api/collections/**").hasAnyRole("COLLECTIONS", "ADMIN")
 

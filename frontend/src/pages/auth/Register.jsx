@@ -108,7 +108,7 @@ const Register = () => {
                 ))}
               </select>
               <small className="text-muted" style={{ fontSize: 12, marginTop: 4, display: 'block' }}>
-                Select your role — you'll be redirected to the matching dashboard after login.
+                Select your role. You'll be redirected to the matching dashboard after login.
               </small>
             </div>
             <div className="form-row">

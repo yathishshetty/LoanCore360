@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { BarChart3 } from 'lucide-react';
 import { analyticsApi, reportsApi } from '../../api/analyticsApi';
 import Loader from '../../components/common/Loader';
 import EmptyState from '../../components/common/EmptyState';
@@ -386,7 +387,7 @@ const Reports = () => {
         renderReport()
       ) : (
         <EmptyState
-          icon="📊"
+          icon={<BarChart3 size={28} strokeWidth={1.6} />}
           title="No report yet"
           message="Pick a report type and click Generate."
         />

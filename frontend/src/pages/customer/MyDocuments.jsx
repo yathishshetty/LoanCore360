@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { FileText } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { applicationApi, documentApi } from '../../api/applicationApi';
 import Loader from '../../components/common/Loader';
@@ -15,6 +17,7 @@ import { toast } from 'react-toastify';
 // Verification is still done by the branch officer.
 const MyDocuments = () => {
   const { customerId } = useAuth();
+  const [searchParams] = useSearchParams();
   const [applications, setApplications] = useState([]);
   const [applicationId, setApplicationId] = useState('');
   const [documents, setDocuments] = useState([]);
@@ -24,7 +27,7 @@ const MyDocuments = () => {
   const [file, setFile] = useState(null);
   const [uploading, setUploading] = useState(false);
 
-  // Inline preview state — same UX as the approver and branch officer pages.
+  // Inline preview state - same UX as the approver and branch officer pages.
   const [preview, setPreview] = useState(null); // { blobUrl, contentType, name }
 
   const openPreview = async (doc) => {
@@ -59,7 +62,18 @@ const MyDocuments = () => {
         // SUBMITTED / UNDER_REVIEW / APPROVED / REJECTED, it's locked. If the
         // approver returns it for more info, the status flips back to DRAFT
         // and it reappears in this dropdown automatically.
-        setApplications(list.filter((a) => a.status === 'DRAFT'));
+        const drafts = list.filter((a) => a.status === 'DRAFT');
+        setApplications(drafts);
+
+        // Deep-link support: when the user clicks "Upload Docs" on My
+        // Applications, we land here with ?applicationId=N. Pre-select the
+        // dropdown and fetch its documents so the customer doesn't have to
+        // hunt for their application again.
+        const requestedId = searchParams.get('applicationId');
+        if (requestedId && drafts.some((a) => String(a.applicationId) === requestedId)) {
+          setApplicationId(requestedId);
+          loadDocs(requestedId);
+        }
       } catch {
         setApplications([]);
       } finally {
@@ -67,6 +81,7 @@ const MyDocuments = () => {
       }
     };
     load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [customerId]);
 
   const loadDocs = async (appId) => {
@@ -117,7 +132,7 @@ const MyDocuments = () => {
     setUploading(true);
     try {
       await documentApi.upload(applicationId, file, docType);
-      toast.success('Document uploaded — branch officer will verify it shortly');
+      toast.success('Document uploaded. Branch officer will verify it shortly.');
       setFile(null);
       setDocType('');
       // Reset the file input element so the user can pick another file
@@ -136,7 +151,7 @@ const MyDocuments = () => {
   if (!customerId) {
     return (
       <EmptyState
-        icon="📄"
+        icon={<FileText size={28} strokeWidth={1.6} />}
         title="No customer profile"
         message="Please complete your profile from the dashboard before uploading documents."
       />
@@ -166,7 +181,7 @@ const MyDocuments = () => {
             <option value="">-- choose an application --</option>
             {applications.map((a) => (
               <option key={a.applicationId} value={a.applicationId}>
-                #{a.applicationId} — {formatCurrencyCompact(a.requestedAmount)} — {a.status}
+                #{a.applicationId} · {formatCurrencyCompact(a.requestedAmount)} · {a.status}
               </option>
             ))}
           </select>
@@ -267,7 +282,7 @@ const MyDocuments = () => {
                           <button
                             className="btn btn-danger btn-sm"
                             onClick={() => handleDelete(d)}
-                            title="Remove this document — you can upload a replacement"
+                            title="Remove this document. You can upload a replacement."
                           >
                             Delete
                           </button>

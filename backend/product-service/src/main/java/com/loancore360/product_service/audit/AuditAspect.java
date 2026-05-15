@@ -50,7 +50,7 @@ public class AuditAspect {
             ));
 
         } catch (Exception e) {
-            log.error("Audit failed for action: {} — {}",
+            log.error("Audit failed for action: {} - {}",
                     joinPoint.getSignature().getName(), e.getMessage());
         }
     }

@@ -104,7 +104,8 @@ public class CustomerServiceImpl implements CustomerService {
                         app.getApplicationDate(),
                         app.getStatus().name(),
                         app.getRemarks(),
-                        app.getDocuments().size()
+                        app.getDocuments().size(),
+                        Boolean.TRUE.equals(app.getAwaitingCustomerResponse())
                 ))
                 .collect(Collectors.toList());
     }
@@ -243,7 +244,7 @@ public class CustomerServiceImpl implements CustomerService {
             String role = (String) attrs.getRequest().getAttribute("role");
             if ("CUSTOMER".equals(role)) {
                 Long userId = (Long) attrs.getRequest().getAttribute("userId");
-                // If customer has no linked userId OR userId doesn't match — block
+                // If customer has no linked userId OR userId doesn't match - block
                 if (customer.getUserId() == null || !customer.getUserId().equals(userId)) {
                     throw new BusinessException("You can only access your own applications");
                 }
@@ -262,7 +263,8 @@ public class CustomerServiceImpl implements CustomerService {
                         app.getApplicationDate(),
                         app.getStatus().name(),
                         app.getRemarks(),
-                        app.getDocuments().size()
+                        app.getDocuments().size(),
+                        Boolean.TRUE.equals(app.getAwaitingCustomerResponse())
                 ))
                 .collect(Collectors.toList());
     }

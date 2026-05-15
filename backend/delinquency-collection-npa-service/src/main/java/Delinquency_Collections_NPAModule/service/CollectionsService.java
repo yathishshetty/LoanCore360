@@ -40,7 +40,7 @@ public class CollectionsService {
         try {
             schedule = loanServicingClient.getSchedule(loanAccountId);
         } catch (Exception e) {
-            log.error("Failed to fetch schedule for loanAccountId={} — {}",
+            log.error("Failed to fetch schedule for loanAccountId={} - {}",
                     loanAccountId, e.getMessage());
             throw new ResourceNotFoundException(
                     "Could not fetch schedule for loan account: " + loanAccountId);
@@ -53,7 +53,7 @@ public class CollectionsService {
                 .min(Comparator.comparing(RepaymentScheduleResponse::getDueDate))
                 .orElse(null);
 
-        // If nothing overdue — loan is current, DPD = 0
+        // If nothing overdue - loan is current, DPD = 0
         int dpd = 0;
         if (oldestOverdue != null) {
             dpd = (int) ChronoUnit.DAYS.between(oldestOverdue.getDueDate(), LocalDate.now());
@@ -62,7 +62,7 @@ public class CollectionsService {
         return updateBucketMovement(loanAccountId, dpd);
     }
 
-    // ── Internal bucket logic — still usable directly if needed ──────────────
+    // ── Internal bucket logic - still usable directly if needed ──────────────
     public DelinquencyResponseDTO updateBucketMovement(Long loanId, Integer dpd) {
         DelinquencyRecord entity = delinquencyRepository.findByLoanAccountId(loanId)
                 .orElse(new DelinquencyRecord());
@@ -88,9 +88,9 @@ public class CollectionsService {
             try {
                 loanAccountClient.updateLoanStatus(loanId,
                         new LoanAccountStatusRequest("NPA"));
-                log.info("Loan account {} flipped to NPA — DPD={}", loanId, dpd);
+                log.info("Loan account {} flipped to NPA - DPD={}", loanId, dpd);
             } catch (Exception e) {
-                log.error("Failed to flip loan account {} to NPA — {}",
+                log.error("Failed to flip loan account {} to NPA - {}",
                         loanId, e.getMessage());
             }
         }
@@ -106,7 +106,7 @@ public class CollectionsService {
                 .build();
     }
 
-    // Returns all non-resolved delinquency records — feeds Collections dashboard.
+    // Returns all non-resolved delinquency records - feeds Collections dashboard.
     public List<DelinquencyResponseDTO> getAllOverdue() {
         return delinquencyRepository.findAll().stream()
                 .filter(d -> d.getStatus() != Status.RESOLVED)
@@ -155,7 +155,7 @@ public class CollectionsService {
                 .dpd(0)
                 .currentBucket("0-30")
                 .accountStatus(Status.RESOLVED)
-                .message("Delinquency resolved — loan account closed")
+                .message("Delinquency resolved - loan account closed")
                 .build();
     }
 }

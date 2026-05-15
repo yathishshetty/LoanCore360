@@ -38,7 +38,7 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, Long> 
     //   Negative number = customer still owes money (normal during loan)
     //   Zero            = loan fully repaid
     //
-    // COALESCE(x, 0) — if no entries exist, return 0 instead of NULL
+    // COALESCE(x, 0) - if no entries exist, return 0 instead of NULL
     // This is JPQL (Java Persistence Query Language):
     //   Uses CLASS names (LedgerEntry) not TABLE names (ledger_entry)
     //   Uses FIELD names (loanAccountId) not COLUMN names (loan_account_id)

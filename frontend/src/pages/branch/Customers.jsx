@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Users } from 'lucide-react';
 import { customerApi } from '../../api/customerApi';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
@@ -128,7 +129,7 @@ const Customers = () => {
         />
 
         {filtered.length === 0 ? (
-          <EmptyState icon="👥" title="No customers found" />
+          <EmptyState icon={<Users size={28} strokeWidth={1.6} />} title="No customers found" />
         ) : (
           <div className="table-container">
             <table className="table">

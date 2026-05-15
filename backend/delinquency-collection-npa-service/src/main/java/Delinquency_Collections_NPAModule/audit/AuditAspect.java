@@ -55,7 +55,7 @@ public class AuditAspect {
             ));
 
         } catch (Exception e) {
-            log.error("Audit failed: {} — {}",
+            log.error("Audit failed: {} - {}",
                     joinPoint.getSignature().getName(), e.getMessage());
         }
     }

@@ -3,9 +3,9 @@ import { collectionsApi } from '../../api/collectionsApi';
 import { toast } from 'react-toastify';
 
 const BUCKET_META = {
-  '0-30':  { color: '#f59e0b', bg: '#fffbeb', label: '0–30 Days',  severity: 'Early Delinquency' },
-  '31-60': { color: '#f97316', bg: '#fff7ed', label: '31–60 Days', severity: 'Moderate Delinquency' },
-  '61-90': { color: '#ef4444', bg: '#fef2f2', label: '61–90 Days', severity: 'High Delinquency' },
+  '0-30':  { color: '#f59e0b', bg: '#fffbeb', label: '0-30 Days',  severity: 'Early Delinquency' },
+  '31-60': { color: '#f97316', bg: '#fff7ed', label: '31-60 Days', severity: 'Moderate Delinquency' },
+  '61-90': { color: '#ef4444', bg: '#fef2f2', label: '61-90 Days', severity: 'High Delinquency' },
   '90+':   { color: '#7f1d1d', bg: '#fef2f2', label: '90+ Days',   severity: 'Non-Performing Asset (NPA)' },
 };
 
@@ -24,7 +24,7 @@ const SyncStatus = () => {
     setLoading(true);
     setResult(null);
     try {
-      // Backend computes DPD and bucket from the repayment schedule — we
+      // Backend computes DPD and bucket from the repayment schedule - we
       // don't pass DPD over the wire. The form field stays as a hint /
       // expectation, but the source of truth is the schedule on disk.
       const data = await collectionsApi.updateBucket(loanId);
@@ -46,7 +46,7 @@ const SyncStatus = () => {
           <h1 className="page-title">Sync Delinquency Status</h1>
           <p className="page-subtitle">
             Update a loan's delinquency bucket based on current Days Past Due (DPD).
-            Buckets: 0–30 → ACTIVE, 31–60 → ACTIVE, 61–90 → ACTIVE, 90+ → NPA.
+            Buckets: 0-30 → ACTIVE, 31-60 → ACTIVE, 61-90 → ACTIVE, 90+ → NPA.
           </p>
         </div>
       </div>
@@ -78,8 +78,8 @@ const SyncStatus = () => {
               min="0"
             />
             <small style={{ color: '#64748b' }}>
-              0–30 → Bucket 0-30 &nbsp;|&nbsp; 31–60 → Bucket 31-60 &nbsp;|&nbsp;
-              61–90 → Bucket 61-90 &nbsp;|&nbsp; 91+ → Bucket 90+ (NPA)
+              0-30 → Bucket 0-30 &nbsp;|&nbsp; 31-60 → Bucket 31-60 &nbsp;|&nbsp;
+              61-90 → Bucket 61-90 &nbsp;|&nbsp; 91+ → Bucket 90+ (NPA)
             </small>
           </div>
           <button type="submit" className="btn btn-primary" disabled={loading}>

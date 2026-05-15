@@ -24,10 +24,10 @@ public class AuditAspect {
 
     @AfterReturning(
             // Audit user-facing controller methods only. Excluded:
-            //   * AnalyticsInternalController.*   — service-to-service KPI feeds
-            //   * DisbursementController.closeDisbursement — internal close hook
-            //   * LoanAccountController.updateStatusInternal — Feign target
-            //   * LoanAccountController.getLoanAccountInternal — Feign target
+            //   * AnalyticsInternalController.*   - service-to-service KPI feeds
+            //   * DisbursementController.closeDisbursement - internal close hook
+            //   * LoanAccountController.updateStatusInternal - Feign target
+            //   * LoanAccountController.getLoanAccountInternal - Feign target
             pointcut = "execution(* com.loanAccountandDisbursement.controller.*.*(..)) " +
                     "&& !execution(* com.loanAccountandDisbursement.controller.AnalyticsInternalController.*(..))" +
                     "&& !execution(* com.loanAccountandDisbursement.controller.DisbursementController.closeDisbursement(..))" +
@@ -59,7 +59,7 @@ public class AuditAspect {
             ));
 
         } catch (Exception e) {
-            log.error("Audit failed: {} — {}",
+            log.error("Audit failed: {} - {}",
                     joinPoint.getSignature().getName(), e.getMessage());
         }
     }

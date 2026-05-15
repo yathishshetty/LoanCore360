@@ -19,7 +19,7 @@ const CustomerSetup = ({ onComplete }) => {
     e.preventDefault();
     setSubmitting(true);
     try {
-      // First try to resolve again — they may have been created elsewhere
+      // First try to resolve again - they may have been created elsewhere
       const existing = await tryResolveCustomerId(formData.contactInfo);
       if (existing) {
         toast.success('Customer profile linked');
@@ -43,7 +43,7 @@ const CustomerSetup = ({ onComplete }) => {
         return;
       }
 
-      // Fallback — if the create response didn't include an id (unexpected
+      // Fallback - if the create response didn't include an id (unexpected
       // backend shape), re-resolve from the list so we don't leave the user
       // stuck on the form.
       const resolved = await tryResolveCustomerId(formData.contactInfo);

@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
+import { Search } from 'lucide-react';
 import { auditApi } from '../../api/userApi';
 import EmptyState from '../../components/common/EmptyState';
 import Loader from '../../components/common/Loader';
 import { formatDateTime } from '../../utils/helpers';
 import { toast } from 'react-toastify';
 
-// Real audit-action names — these are produced by the AuditAspect AOP in each
+// Real audit-action names - these are produced by the AuditAspect AOP in each
 // backend service as `methodName.toUpperCase()`. Keep this list in sync with
 // the @Get/@Post/@Put/@Patch/@Delete methods of the user-facing controllers.
 // Internal Feign-target endpoints are NOT audited (excluded in each service's
@@ -208,7 +209,7 @@ const AuditLogs = () => {
           <Loader />
         ) : logs.length === 0 ? (
           <EmptyState
-            icon="🔍"
+            icon={<Search size={28} strokeWidth={1.6} />}
             title="No results"
             message={searched ? 'No audit logs matched your query.' : 'Run a search or click Recent.'}
           />

@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { AlertTriangle, FilePlus, Clock, CheckCircle2, Wallet, XCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { applicationApi } from '../../api/applicationApi';
 import StatCard from '../../components/common/StatCard';
@@ -12,6 +13,8 @@ import { APPLICATION_STATUS } from '../../utils/constants';
 const CustomerDashboard = () => {
   const { customerId } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const profileRequired = location.state?.profileRequired === true;
   const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -41,6 +44,28 @@ const CustomerDashboard = () => {
         <div className="page-header">
           <h1 className="page-title">My Dashboard</h1>
         </div>
+        {profileRequired && (
+          <div
+            style={{
+              background: '#fef9c3',
+              border: '1px solid #fde047',
+              borderRadius: 8,
+              padding: '12px 16px',
+              marginBottom: 16,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              fontSize: 14,
+              color: '#713f12',
+            }}
+          >
+            <AlertTriangle size={18} strokeWidth={2} style={{ flexShrink: 0 }} />
+            <span>
+              <strong>Profile required.</strong> Please complete your customer profile below before
+              you can apply for loans or view your applications.
+            </span>
+          </div>
+        )}
         <CustomerSetup onComplete={fetchAll} />
       </div>
     );
@@ -71,15 +96,15 @@ const CustomerDashboard = () => {
       </div>
 
       <div className="stats-grid">
-        <StatCard label="Draft" value={draft} icon="📝" />
-        <StatCard label="In Review" value={submitted} icon="⏳" type="warning" />
-        <StatCard label="Approved" value={approved} icon="✅" type="success" />
+        <StatCard label="Draft" value={draft} icon={<FilePlus size={22} strokeWidth={1.7} />} />
+        <StatCard label="In Review" value={submitted} icon={<Clock size={22} strokeWidth={1.7} />} type="warning" />
+        <StatCard label="Approved" value={approved} icon={<CheckCircle2 size={22} strokeWidth={1.7} />} type="success" />
         <StatCard
           label="Approved Loan Value"
           value={formatCurrencyCompact(totalRequested)}
-          icon="💰"
+          icon={<Wallet size={22} strokeWidth={1.7} />}
         />
-        <StatCard label="Rejected" value={rejected} icon="❌" type="danger" />
+        <StatCard label="Rejected" value={rejected} icon={<XCircle size={22} strokeWidth={1.7} />} type="danger" />
       </div>
 
       <div className="card">
@@ -90,7 +115,7 @@ const CustomerDashboard = () => {
           </button>
         </div>
         {applications.length === 0 ? (
-          <p className="text-muted">No applications yet — click "Apply for New Loan" to get started.</p>
+          <p className="text-muted">No applications yet. Click "Apply for New Loan" to get started.</p>
         ) : (
           <div className="table-container">
             <table className="table">

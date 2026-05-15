@@ -26,7 +26,7 @@ public class FeignClientConfig {
                 }
             }
 
-            // ── Fallback — use token stored by GatewayHeaderFilter ────────
+            // ── Fallback - use token stored by GatewayHeaderFilter ────────
             // Handles gateway path where Authorization is stripped
             // and replaced with X-Role/X-User-Id headers
             String token = GatewayHeaderFilter.getCurrentToken();

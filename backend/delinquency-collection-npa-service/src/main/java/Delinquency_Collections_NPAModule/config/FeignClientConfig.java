@@ -24,7 +24,7 @@ public class FeignClientConfig {
                     return;
                 }
             }
-            // ── Fallback — use token stored by GatewayHeaderFilter ────────
+            // ── Fallback - use token stored by GatewayHeaderFilter ────────
             String token = GatewayHeaderFilter.getCurrentToken();
             if (token != null) {
                 template.header("Authorization", "Bearer " + token);

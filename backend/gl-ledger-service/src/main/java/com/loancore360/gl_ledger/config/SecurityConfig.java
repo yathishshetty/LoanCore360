@@ -42,7 +42,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET,
                                 "/api/v1/ledger/**").hasAnyRole("OPERATIONS", "ADMIN")
 
-                        // ── Ledger is immutable — no PUT, PATCH, DELETE ───
+                        // ── Ledger is immutable - no PUT, PATCH, DELETE ───
                         .requestMatchers(HttpMethod.PUT,    "/api/v1/ledger/**").denyAll()
                         .requestMatchers(HttpMethod.PATCH,  "/api/v1/ledger/**").denyAll()
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/ledger/**").denyAll()

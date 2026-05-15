@@ -35,7 +35,7 @@ public class AuditAspect {
 
             HttpServletRequest request = attrs.getRequest();
 
-            // ✅ Read from gateway-forwarded headers — no JWT parsing needed
+            // ✅ Read from gateway-forwarded headers - no JWT parsing needed
             String userIdHeader = request.getHeader("X-User-Id");
             if (userIdHeader == null) return;
 

@@ -32,10 +32,10 @@ public class SecurityConfig {
                         // ── Actuator ──────────────────────────────────────
                         .requestMatchers("/actuator/**").permitAll()
                         .requestMatchers("/appraisal/internal/**").authenticated()
-                        // ── Credit Appraisal — APPROVER only ─────────────
+                        // ── Credit Appraisal - APPROVER only ─────────────
                         .requestMatchers("/appraisal/**").hasRole("APPROVER")
 
-                        // ── Approval Stages — APPROVER only ──────────────
+                        // ── Approval Stages - APPROVER only ──────────────
                         .requestMatchers("/approval/**").hasRole("APPROVER")
 
                         // ── Everything else authenticated ──────────────────

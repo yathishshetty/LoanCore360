@@ -12,10 +12,10 @@ import java.util.Optional;
 public interface InterestRuleRepository extends JpaRepository<InterestRule, Long> {
 
     List<InterestRule> findByLoanProduct_ProductIdAndIsDeletedFalseOrderByEffectiveFromDesc(Long productId);
-    // CHANGED: added AndIsDeletedFalse — soft-deleted rules hidden from history
+    // CHANGED: added AndIsDeletedFalse - soft-deleted rules hidden from history
 
     Optional<InterestRule> findByRuleIdAndIsDeletedFalse(Long ruleId);
-    // NEW: used in fetchRuleOrThrow — soft-deleted rule returns 404
+    // NEW: used in fetchRuleOrThrow - soft-deleted rule returns 404
 
     @Query("""
            SELECT r FROM InterestRule r
@@ -28,12 +28,12 @@ public interface InterestRuleRepository extends JpaRepository<InterestRule, Long
     List<InterestRule> findEffectiveRulesOnDate(@Param("productId") Long productId,
                                                 @Param("onDate") LocalDate onDate);
     // CHANGED: added r.isDeleted = false
-    // Critical — Disbursement Service calls this — must never return deleted rates
+    // Critical - Disbursement Service calls this - must never return deleted rates
 
     default Optional<InterestRule> findCurrentEffectiveRate(Long productId) {
         List<InterestRule> results = findEffectiveRulesOnDate(productId, LocalDate.now());
         return results.isEmpty() ? Optional.empty() : Optional.of(results.get(0));
-        // No change here — already uses findEffectiveRulesOnDate
+        // No change here - already uses findEffectiveRulesOnDate
         // which now filters isDeleted = false automatically
     }
 

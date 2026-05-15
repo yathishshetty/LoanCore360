@@ -119,14 +119,14 @@ public class DisbursementServiceImpl implements DisbursementService {
                     .loanAccountId(loan.getLoanAccountId())
                     .entryType("DEBIT")
                     .amount(dto.getAmount())
-                    .narrative("Loan disbursement — " + loan.getLoanNumber())
+                    .narrative("Loan disbursement - " + loan.getLoanNumber())
                     .source("DISBURSEMENT")
                     .referenceId(saved.getDisbursementId())
                     .build());
             log.info("GL DEBIT entry posted for disbursementId={}",
                     saved.getDisbursementId());
         } catch (Exception e) {
-            log.error("GL entry failed for disbursementId={} — {}",
+            log.error("GL entry failed for disbursementId={} - {}",
                     saved.getDisbursementId(), e.getMessage());
         }
 
@@ -142,7 +142,7 @@ public class DisbursementServiceImpl implements DisbursementService {
             log.info("EMI schedule generated for loanAccountId={}",
                     loan.getLoanAccountId());
         } catch (Exception e) {
-            log.error("EMI schedule generation failed for loanAccountId={} — {}",
+            log.error("EMI schedule generation failed for loanAccountId={} - {}",
                     loan.getLoanAccountId(), e.getMessage());
         }
 

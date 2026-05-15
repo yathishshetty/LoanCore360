@@ -23,19 +23,19 @@ public class LedgerEntry {
     private Long entryId;
 
     // Which loan account does this entry belong to?
-    // Not a foreign key relationship — just the ID from loan-acc-disburse service
+    // Not a foreign key relationship - just the ID from loan-acc-disburse service
     // We keep it as a plain Long because GL ledger is a separate service
     // and doesn't directly join to LoanAccount table
     @Column(name = "loan_account_id", nullable = false)
     private Long loanAccountId;
 
-    // DEBIT or CREDIT — stored as String in DB ("DEBIT"/"CREDIT")
+    // DEBIT or CREDIT - stored as String in DB ("DEBIT"/"CREDIT")
     // @Enumerated(STRING) means store the name not the position number
     @Enumerated(EnumType.STRING)
     @Column(name = "entry_type", nullable = false, length = 10)
     private EntryType entryType;
 
-    // BigDecimal for money — NEVER use float or double for money
+    // BigDecimal for money - NEVER use float or double for money
     // float/double have rounding errors: 0.1 + 0.2 = 0.30000000000000004
     // BigDecimal is exact: 0.1 + 0.2 = 0.3
     // precision=18 = max 18 digits total, scale=2 = max 2 decimal places

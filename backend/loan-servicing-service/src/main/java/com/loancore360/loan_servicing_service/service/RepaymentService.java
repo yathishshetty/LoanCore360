@@ -58,7 +58,7 @@ public class RepaymentService {
                     .loanAccountId(request.getLoanAccountId())
                     .entryType("CREDIT")
                     .amount(request.getAmount())
-                    .narrative("EMI repayment — " + request.getComponent().name()
+                    .narrative("EMI repayment - " + request.getComponent().name()
                             + " via " + request.getMode().name())
                     .source("REPAYMENT")
                     .referenceId(saved.getRepaymentId())
@@ -68,7 +68,7 @@ public class RepaymentService {
                     saved.getRepaymentId(), request.getLoanAccountId(), request.getAmount());
 
         } catch (Exception e) {
-            log.error("GL entry failed for repaymentId={} — {}",
+            log.error("GL entry failed for repaymentId={} - {}",
                     saved.getRepaymentId(), e.getMessage());
         }
 
@@ -169,7 +169,7 @@ public class RepaymentService {
                         loanAccountId);
 
             } catch (Exception e) {
-                log.error("Failed to complete repayment closure for loan {} — {}",
+                log.error("Failed to complete repayment closure for loan {} - {}",
                         loanAccountId, e.getMessage());
             }
         }

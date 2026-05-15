@@ -28,7 +28,7 @@ public class SecurityConfig {
                         SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/**").permitAll()
-                        // Internal — called by other services
+                        // Internal - called by other services
                         .requestMatchers(HttpMethod.POST,
                                 "/notifications/internal").authenticated()
                         // User-facing

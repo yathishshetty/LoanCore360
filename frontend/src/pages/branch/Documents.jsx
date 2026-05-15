@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { FileText } from 'lucide-react';
 import { documentApi } from '../../api/applicationApi';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
@@ -17,7 +18,7 @@ const Documents = () => {
   const [loading, setLoading] = useState(false);
   const [verifyRemarks, setVerifyRemarks] = useState('');
 
-  // Inline preview state — same UX as the approver page so the officer can
+  // Inline preview state - same UX as the approver page so the officer can
   // glance at the document without leaving the page or going to Downloads.
   const [preview, setPreview] = useState(null); // { blobUrl, contentType, name }
 
@@ -190,7 +191,7 @@ const Documents = () => {
 
       {!loading && applicationId && documents.length === 0 && (
         <EmptyState
-          icon="📄"
+          icon={<FileText size={28} strokeWidth={1.6} />}
           title="No documents found"
           message="The customer hasn't uploaded any documents for this application yet."
         />

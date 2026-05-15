@@ -5,7 +5,7 @@
 // `lower-case-service-id=true`, so every Eureka-registered service is
 // reachable as `/{service-id-lowercase}/<original-controller-path>`.
 // The service-id prefix is stripped before the request is forwarded
-// downstream — i.e. the controller still sees its original mapping.
+// downstream - i.e. the controller still sees its original mapping.
 //
 // Spring application names that map to these prefixes:
 //   identity-service                    → /identity-service

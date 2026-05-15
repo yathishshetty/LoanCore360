@@ -28,7 +28,7 @@ export const productApi = {
     axiosClient.get(`${BASE}/${productId}/interest-rules`),
   // Returns the SINGLE currently-effective rule (today is between
   // effectiveFrom and effectiveTo). silent: a fresh product with no rule yet
-  // 404s here — the caller falls back to the product's own interestMethod hint.
+  // 404s here - the caller falls back to the product's own interestMethod hint.
   getCurrentInterestRule: (productId) =>
     axiosClient.get(`${BASE}/${productId}/interest-rules/current`, { silent: true }),
   addInterestRule: (productId, data) =>

@@ -1,5 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import {
+  Users,
+  Briefcase,
+  Send,
+  AlertTriangle,
+  Landmark,
+  Clock,
+  Wallet,
+  AlertCircle,
+} from 'lucide-react';
 import { analyticsApi } from '../../api/analyticsApi';
 import { customerApi } from '../../api/customerApi';
 import { applicationApi } from '../../api/applicationApi';
@@ -8,6 +18,9 @@ import StatCard from '../../components/common/StatCard';
 import Loader from '../../components/common/Loader';
 import { formatCurrency, formatCurrencyCompact } from '../../utils/helpers';
 import { APPLICATION_STATUS } from '../../utils/constants';
+
+const ICON_SIZE = 22;
+const ICON_STROKE = 1.7;
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
@@ -53,38 +66,38 @@ const AdminDashboard = () => {
       </div>
 
       <div className="stats-grid">
-        <StatCard label="Total Customers" value={customerCount} icon="👥" />
+        <StatCard label="Total Customers" value={customerCount} icon={<Users size={ICON_SIZE} strokeWidth={ICON_STROKE} />} />
         <StatCard
           label="Active Loans"
           value={portfolio?.totalActiveLoans ?? portfolio?.activeLoans ?? 0}
-          icon="💼"
+          icon={<Briefcase size={ICON_SIZE} strokeWidth={ICON_STROKE} />}
           type="success"
         />
         <StatCard
           label="Total Disbursed"
           value={formatCurrencyCompact(portfolio?.totalDisbursedAmount ?? portfolio?.totalDisbursed ?? 0)}
-          icon="💸"
+          icon={<Send size={ICON_SIZE} strokeWidth={ICON_STROKE} />}
         />
         <StatCard
           label="NPA Ratio"
           value={`${Number(npa?.npaRatio ?? 0).toFixed(2)}%`}
-          icon="⚠️"
+          icon={<AlertTriangle size={ICON_SIZE} strokeWidth={ICON_STROKE} />}
           type="danger"
         />
       </div>
 
       <div className="stats-grid">
-        <StatCard label="Loan Products" value={productCount} icon="🏦" />
-        <StatCard label="Pending Approvals" value={pendingCount} icon="⏳" type="warning" />
+        <StatCard label="Loan Products" value={productCount} icon={<Landmark size={ICON_SIZE} strokeWidth={ICON_STROKE} />} />
+        <StatCard label="Pending Approvals" value={pendingCount} icon={<Clock size={ICON_SIZE} strokeWidth={ICON_STROKE} />} type="warning" />
         <StatCard
           label="Total Loan Value"
           value={formatCurrencyCompact(portfolio?.totalSanctionedAmount ?? portfolio?.totalLoanAmount ?? 0)}
-          icon="💰"
+          icon={<Wallet size={ICON_SIZE} strokeWidth={ICON_STROKE} />}
         />
         <StatCard
           label="NPA Accounts"
           value={npa?.totalNpaAccounts ?? npa?.npaCount ?? 0}
-          icon="🚨"
+          icon={<AlertCircle size={ICON_SIZE} strokeWidth={ICON_STROKE} />}
           type="danger"
         />
       </div>

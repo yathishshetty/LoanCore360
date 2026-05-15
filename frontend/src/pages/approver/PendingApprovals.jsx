@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { CheckCircle2 } from 'lucide-react';
 import { applicationApi } from '../../api/applicationApi';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
@@ -17,7 +18,7 @@ const PendingApprovals = () => {
       try {
         // Only UNDER_REVIEW belongs in the approver's queue. Applications
         // returned by the approver flip back to SUBMITTED and are owned by
-        // the branch officer until they're pushed forward again — so they
+        // the branch officer until they're pushed forward again - so they
         // must NOT appear here.
         const data = await applicationApi.getByStatus(APPLICATION_STATUS.UNDER_REVIEW);
         setApps(Array.isArray(data) ? data : (data?.content || []));
@@ -39,7 +40,7 @@ const PendingApprovals = () => {
       </div>
 
       {apps.length === 0 ? (
-        <EmptyState icon="✅" title="All caught up!" message="No pending approvals" />
+        <EmptyState icon={<CheckCircle2 size={28} strokeWidth={1.6} />} title="All caught up!" message="No pending approvals" />
       ) : (
         <div className="table-container">
           <table className="table">

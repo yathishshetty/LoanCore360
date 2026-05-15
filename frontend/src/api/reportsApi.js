@@ -2,7 +2,7 @@ import axiosClient from './axiosClient';
 import { SERVICE } from '../utils/constants';
 
 // ────────────────────────────────────────────────────────────────────
-// Reports / analytics — backend: loancore360-analytics + gl-ledger-service.
+// Reports / analytics - backend: loancore360-analytics + gl-ledger-service.
 // Gateway uses discovery locator → prefix with SERVICE.<...>.
 // All endpoints silent so dashboards fail quietly on unavailable analytics.
 // ────────────────────────────────────────────────────────────────────
@@ -32,7 +32,7 @@ export const reportsApi = {
 };
 
 // ────────────────────────────────────────────────────────────────────
-// Notifications — backend: notification-service.
+// Notifications - backend: notification-service.
 // SERVICE.NOTIFICATION = /notification-service (the lowercased eureka id).
 // ────────────────────────────────────────────────────────────────────
 const NOTIF = `${SERVICE.NOTIFICATION}/notifications`;
@@ -52,7 +52,7 @@ export const notificationApi = {
 };
 
 // ────────────────────────────────────────────────────────────────────
-// Users + audit — backend: identity-service.
+// Users + audit - backend: identity-service.
 // ────────────────────────────────────────────────────────────────────
 const AUDIT = `${SERVICE.IDENTITY}/audit`;
 
@@ -62,7 +62,7 @@ export const userApi = {
   getById: () =>
     Promise.reject(new Error('GET /users/{id} not implemented on backend yet.')),
   create: () =>
-    Promise.reject(new Error('Create user — use POST /auth/register on identity-service.')),
+    Promise.reject(new Error('Create user - use POST /auth/register on identity-service.')),
   update: () =>
     Promise.reject(new Error('PUT /users/{id} not implemented on backend yet.')),
   delete: () =>
@@ -72,7 +72,7 @@ export const userApi = {
     if (params.userId) return axiosClient.get(`${AUDIT}/user/${params.userId}`);
     if (params.action) return axiosClient.get(`${AUDIT}/action/${params.action}`);
     return Promise.reject(
-      new Error('GET /audit-logs (list all) not implemented on backend yet — pass {userId} or {action}.')
+      new Error('GET /audit-logs (list all) not implemented on backend yet - pass {userId} or {action}.')
     );
   },
 };

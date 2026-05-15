@@ -23,7 +23,7 @@ export const loanAccountApi = {
   // Create a loan account from an approved application (Operations).
   create: (data) => axiosClient.post(`${LA}/create`, data),
 
-  // Internal close — gateway routes through to /disbursement/internal/**.
+  // Internal close - gateway routes through to /disbursement/internal/**.
   close: (id) => axiosClient.post(`${DB}/internal/${id}/close`),
 
   // Record a disbursement (Operations). Triggers EMI schedule generation
@@ -31,7 +31,7 @@ export const loanAccountApi = {
   disburse: (loanAccountId, data) =>
     axiosClient.post(`${DB}/disburse`, { loanAccountId, ...data }),
 
-  // Full disbursement history — Operations history page.
+  // Full disbursement history - Operations history page.
   getDisbursements: () => axiosClient.get(DB),
 
   // Disbursements for a single loan account.

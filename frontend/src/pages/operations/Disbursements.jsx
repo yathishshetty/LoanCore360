@@ -188,7 +188,7 @@ const Disbursements = () => {
                 {recent.slice(0, 20).map((d) => (
                   <tr key={d.disbursementId}>
                     <td>#{d.disbursementId}</td>
-                    <td>{d.loanAccountId ? `#${d.loanAccountId}` : '—'}</td>
+                    <td>{d.loanAccountId ? `#${d.loanAccountId}` : '-'}</td>
                     <td>{formatCurrency(d.amount)}</td>
                     <td>{formatDate(d.disbursementDate)}</td>
                     <td>{d.mode}</td>

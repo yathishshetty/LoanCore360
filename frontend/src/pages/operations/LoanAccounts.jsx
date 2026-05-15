@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { Briefcase } from 'lucide-react';
 import { loanAccountApi } from '../../api/loanAccountApi';
 import { applicationApi } from '../../api/applicationApi';
 import { productApi } from '../../api/productApi';
@@ -25,7 +26,7 @@ const LoanAccounts = () => {
   const fetch = async () => {
     try {
       // loanAccountApi.getAll() is stubbed (the backend has no list endpoint
-      // for loan accounts yet — we documented this earlier). Swallow the
+      // for loan accounts yet - we documented this earlier). Swallow the
       // rejection so the rest of the page renders. The accounts table just
       // stays empty until that backend endpoint exists.
       const [l, a] = await Promise.all([
@@ -97,7 +98,7 @@ const LoanAccounts = () => {
       </div>
 
       {loans.length === 0 ? (
-        <EmptyState icon="💼" title="No loan accounts yet" />
+        <EmptyState icon={<Briefcase size={28} strokeWidth={1.6} />} title="No loan accounts yet" />
       ) : (
         <div className="table-container">
           <table className="table">
@@ -182,7 +183,7 @@ const LoanAccounts = () => {
                   interestRate: '', // clear while we fetch the real rate
                 }));
                 // Look up the product's currently-active interest rule.
-                // Operations cannot change the rate — it comes from product config.
+                // Operations cannot change the rate - it comes from product config.
                 if (app?.productId) {
                   try {
                     const rules = await productApi.getInterestRules(app.productId);
@@ -192,7 +193,7 @@ const LoanAccounts = () => {
                       setFormData((d) => ({ ...d, interestRate: String(active.rate) }));
                     }
                   } catch {
-                    // non-fatal — user will see empty rate and the read-only field
+                    // non-fatal - user will see empty rate and the read-only field
                     // tells them it'll be set from product config
                   }
                 }
@@ -216,7 +217,7 @@ const LoanAccounts = () => {
                 value={formData.sanctionedAmount}
                 readOnly
                 disabled
-                title="Sanctioned at approval — inherited from the application"
+                title="Sanctioned at approval - inherited from the application"
                 style={{ background: '#f3f4f6', cursor: 'not-allowed' }}
               />
               <small className="text-muted" style={{ fontSize: 12 }}>

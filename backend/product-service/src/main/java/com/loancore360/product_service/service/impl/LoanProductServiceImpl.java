@@ -115,20 +115,20 @@ public class LoanProductServiceImpl implements LoanProductService {
         LoanProduct product = fetchOrThrow(productId);
         ProductStatus currentStatus = product.getStatus();
 
-        // No-op — reject if same status requested
+        // No-op - reject if same status requested
         if (currentStatus == newStatus) {
             throw new BusinessValidationException(
                 "Product is already in " + currentStatus + " status.");
         }
 
-        // RETIRED is terminal — no transitions out
+        // RETIRED is terminal - no transitions out
         if (currentStatus == ProductStatus.RETIRED) {
             throw new BusinessValidationException(
                 "A RETIRED product cannot be reactivated or changed. " +
                 "Retirement is permanent. Create a new product instead.");
         }
 
-        // ACTIVE → RETIRED blocked — must go through INACTIVE first
+        // ACTIVE → RETIRED blocked - must go through INACTIVE first
         if (currentStatus == ProductStatus.ACTIVE && newStatus == ProductStatus.RETIRED) {
             throw new BusinessValidationException(
                 "Cannot retire an ACTIVE product directly. " +

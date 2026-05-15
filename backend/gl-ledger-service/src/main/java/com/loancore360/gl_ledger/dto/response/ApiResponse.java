@@ -19,7 +19,7 @@ public class ApiResponse<T> {
     @Builder.Default
     private final LocalDateTime timestamp = LocalDateTime.now();
 
-    // ── Static factory methods — convenient ways to create responses ──
+    // ── Static factory methods - convenient ways to create responses ──
 
     // Success with message and data
     // Usage: ApiResponse.success("Entry posted", ledgerEntryResponse)
@@ -31,13 +31,13 @@ public class ApiResponse<T> {
                 .build();
     }
 
-    // Success with data only — uses default message
+    // Success with data only - uses default message
     // Usage: ApiResponse.success(listOfEntries)
     public static <T> ApiResponse<T> success(T data) {
         return success("Operation successful", data);
     }
 
-    // Error response — no data, just error message
+    // Error response - no data, just error message
     // Usage: ApiResponse.error("Loan account not found")
     public static <T> ApiResponse<T> error(String errorMessage) {
         return ApiResponse.<T>builder()

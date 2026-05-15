@@ -28,7 +28,7 @@ const MyLoans = () => {
       // Two queries in parallel:
       //   1. Real loan accounts the bank has actually disbursed for me (have
       //      a loanAccountId, EMI, outstanding balance, etc).
-      //   2. My approved applications — used to surface "Pending disbursement"
+      //   2. My approved applications - used to surface "Pending disbursement"
       //      rows for apps the approver has cleared but ops hasn't booked yet.
       // Anything covered by an existing loan-account row is dropped from the
       // pending list to avoid duplicates.
@@ -70,7 +70,7 @@ const MyLoans = () => {
     setSelectedLoan(loan);
     setSchedule([]);
     // No loanAccountId means this row is just an approved application that
-    // hasn't been disbursed yet — there's no schedule to fetch. The modal
+    // hasn't been disbursed yet - there's no schedule to fetch. The modal
     // will explain that to the customer instead of showing "empty".
     if (!loan.loanAccountId) return;
     try {
@@ -138,7 +138,7 @@ const MyLoans = () => {
                     </td>
                     <td>{formatCurrency(loan.sanctionedAmount || loan.application?.requestedAmount)}</td>
                     <td>{loan.tenureMonths || loan.application?.tenureMonths} months</td>
-                    <td>{loan.emiAmount ? formatCurrency(loan.emiAmount) : '—'}</td>
+                    <td>{loan.emiAmount ? formatCurrency(loan.emiAmount) : '-'}</td>
                     <td><Badge status={pending ? 'PENDING' : loan.status} /></td>
                     <td>
                       <button

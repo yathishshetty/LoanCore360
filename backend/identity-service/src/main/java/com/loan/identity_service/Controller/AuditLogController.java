@@ -17,9 +17,13 @@ public class AuditLogController {
         this.auditLogService = auditLogService;
     }
 
-    // Called by other microservices via Feign
+    // Called by other microservices via Feign for every audited action across
+    // the system. The originating user's role is irrelevant - what matters is
+    // that the call carries a valid JWT (so we know whose action this is). The
+    // previous role allow-list excluded CUSTOMER, which meant every customer
+    // action was silently dropped from the audit trail.
     @PostMapping("/log")
-    @PreAuthorize("hasAnyRole('ADMIN','OPERATIONS','APPROVER','BRANCH_OFFICER','COLLECTIONS')")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<Void> log(@RequestBody AuditLogRequest request,
                                     HttpServletRequest httpRequest) {
         auditLogService.logAction(

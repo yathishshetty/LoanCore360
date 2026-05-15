@@ -43,7 +43,7 @@ public class GatewayHeaderFilter extends OncePerRequestFilter {
         String username = request.getHeader("X-Username");
 
         if (userId != null && role != null) {
-            // ── Gateway path — X-Role headers set by gateway ──────────────
+            // ── Gateway path - X-Role headers set by gateway ──────────────
             UsernamePasswordAuthenticationToken auth =
                     new UsernamePasswordAuthenticationToken(
                             username, null,
@@ -61,7 +61,7 @@ public class GatewayHeaderFilter extends OncePerRequestFilter {
             }
 
         } else {
-            // ── Internal Feign path — parse JWT directly ──────────────────
+            // ── Internal Feign path - parse JWT directly ──────────────────
             String authHeader = request.getHeader("Authorization");
             if (authHeader != null && authHeader.startsWith("Bearer ")) {
                 try {
@@ -93,7 +93,7 @@ public class GatewayHeaderFilter extends OncePerRequestFilter {
                     CURRENT_TOKEN.set(token);
 
                 } catch (Exception e) {
-                    // Invalid token — let Spring Security handle it
+                    // Invalid token - let Spring Security handle it
                 }
             }
         }

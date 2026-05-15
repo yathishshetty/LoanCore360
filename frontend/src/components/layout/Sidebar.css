@@ -70,6 +70,17 @@
   font-weight: 500;
 }
 
+.nav-item--locked {
+  opacity: 0.45;
+  cursor: not-allowed;
+  user-select: none;
+}
+
+.nav-item--locked:hover {
+  background: transparent;
+  color: #cbd5e1;
+}
+
 .nav-icon {
   width: 20px;
   height: 20px;

@@ -40,7 +40,7 @@ public class SecurityConfig {
                                 "/loanaccount/**").hasRole("OPERATIONS")
                         .requestMatchers(HttpMethod.GET,
                                 "/loanaccount/**").hasAnyRole("OPERATIONS", "ADMIN")
-                        // Status updates — OPERATIONS manages lifecycle
+                        // Status updates - OPERATIONS manages lifecycle
                         // (auto-close, NPA flip via internal Feign also uses OPERATIONS token)
                         .requestMatchers(HttpMethod.PATCH,
                                 "/loanaccount/**").hasAnyRole("OPERATIONS", "ADMIN")

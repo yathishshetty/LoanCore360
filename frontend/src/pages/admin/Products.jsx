@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Landmark } from 'lucide-react';
 import { productApi } from '../../api/productApi';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
@@ -91,7 +92,7 @@ const Products = () => {
         fetch();
       } else {
         const created = await productApi.create(payload);
-        toast.success('Product created — set the interest rate next.');
+        toast.success('Product created. Set the interest rate next.');
         setShowModal(false);
         // Send the admin straight to Interest Rules so they don't forget to
         // attach a rate. Without an active rule, the approver page falls back
@@ -149,7 +150,7 @@ const Products = () => {
       </div>
 
       {products.length === 0 ? (
-        <EmptyState icon="🏦" title="No loan products" message="Create your first product" />
+        <EmptyState icon={<Landmark size={28} strokeWidth={1.6} />} title="No loan products" message="Create your first product" />
       ) : (
         <div className="table-container">
           <table className="table">

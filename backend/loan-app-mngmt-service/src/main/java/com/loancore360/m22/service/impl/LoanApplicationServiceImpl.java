@@ -53,6 +53,22 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Customer not found: " + request.customerId()));
 
+        // ── Ownership check: CUSTOMER can only apply for their own profile ─────
+        // BRANCH_OFFICER and ADMIN are allowed to create on behalf of any customer.
+        ServletRequestAttributes attrs =
+                (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+        if (attrs != null) {
+            String requestingRole   = (String) attrs.getRequest().getAttribute("role");
+            Long   requestingUserId = (Long)   attrs.getRequest().getAttribute("userId");
+
+            if ("CUSTOMER".equals(requestingRole)) {
+                if (requestingUserId == null || !requestingUserId.equals(customer.getUserId())) {
+                    throw new BusinessException(
+                            "You can only create loan applications for your own customer profile");
+                }
+            }
+        }
+
         if (customer.getCustomerStatus() == CustomerStatus.BLACKLISTED) {
             throw new BusinessException("Blacklisted customer cannot apply for loans");
         }
@@ -73,7 +89,7 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
             throw new ResourceNotFoundException(
                     "Loan product not found: " + request.productId());
         } catch (Exception e) {
-            log.error("Product-service call failed for productId={} — {}",
+            log.error("Product-service call failed for productId={} - {}",
                     request.productId(), e.getMessage());
             throw new BusinessException(
                     "Unable to verify loan product. Try again later.");
@@ -203,6 +219,10 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
         if (request.requestedAmount() != null) app.setRequestedAmount(request.requestedAmount());
         if (request.tenureMonths() != null) app.setTenureMonths(request.tenureMonths());
         if (request.remarks() != null) app.setRemarks(request.remarks());
+        // Editing the application does NOT automatically clear the
+        // awaitingCustomerResponse flag - the customer might still be in
+        // the middle of addressing the branch officer's request. They have
+        // to explicitly hit "Mark as Ready for Review" when they're done.
         return toResponse(applicationRepository.save(app));
     }
 
@@ -217,6 +237,8 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
                             + app.getStatus());
         }
         app.setStatus(LoanApplicationStatus.SUBMITTED);
+        // Moving past DRAFT - no longer waiting on the customer for anything.
+        app.setAwaitingCustomerResponse(Boolean.FALSE);
         LoanApplication saved = applicationRepository.save(app);
         log.info("Application {} submitted", id);
 
@@ -243,7 +265,7 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
                                             new AppraisalTriggerRequest(id, finalAnalystId));
                                     log.info("Appraisal auto-triggered for application {}", id);
                                 } catch (Exception e) {
-                                    log.error("Appraisal trigger failed for application {} — {}",
+                                    log.error("Appraisal trigger failed for application {} - {}",
                                             id, e.getMessage());
                                 }
                                 try {
@@ -288,7 +310,7 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
                         ? (Long) attrs.getRequest().getAttribute("userId")
                         : null;
                 if (analystId == null) {
-                    throw new BusinessException("Cannot determine analyst — userId missing from request context.");
+                    throw new BusinessException("Cannot determine analyst - userId missing from request context.");
                 }
                 appraisalServiceClient.triggerAppraisal(
                         new AppraisalTriggerRequest(id, analystId));
@@ -296,7 +318,7 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
             } catch (BusinessException e) {
                 throw e;
             } catch (Exception e) {
-                log.error("Appraisal trigger failed for application {} — {}", id, e.getMessage());
+                log.error("Appraisal trigger failed for application {} - {}", id, e.getMessage());
                 throw new BusinessException(
                         "Failed to trigger appraisal. Cannot move to UNDER_REVIEW.");
             }
@@ -309,12 +331,12 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
                 if (approved == null || !approved) {
                     throw new BusinessException(
                             "Cannot approve application " + id +
-                                    " — no Approved decision found in appraisal stages.");
+                                    " - no Approved decision found in appraisal stages.");
                 }
             } catch (BusinessException e) {
                 throw e;
             } catch (Exception e) {
-                log.error("Appraisal approval check failed for application {} — {}", id, e.getMessage());
+                log.error("Appraisal approval check failed for application {} - {}", id, e.getMessage());
                 throw new BusinessException(
                         "Unable to verify appraisal decision. Cannot approve.");
             }
@@ -326,6 +348,53 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
         return toResponse(applicationRepository.save(app));
     }
 
+    /**
+     * Customer's confirmation that they've addressed the branch officer's
+     * request for more info. Clearing the awaitingCustomerResponse flag
+     * sends the application back into the branch officer's active DRAFT queue.
+     *
+     * Ownership is enforced: a CUSTOMER can only mark their own application.
+     * BRANCH_OFFICER and ADMIN can also call this (e.g. if they spoke to the
+     * customer over the phone and want to pull the app back themselves).
+     */
+    @Override
+    @Transactional
+    public LoanApplicationResponse markReadyForReview(Long id) {
+        LoanApplication app = findById(id);
+
+        if (app.getStatus() != LoanApplicationStatus.DRAFT) {
+            throw new BusinessException(
+                    "Only DRAFT applications can be marked ready for review. Current status: "
+                            + app.getStatus());
+        }
+
+        ServletRequestAttributes attrs =
+                (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+        if (attrs != null) {
+            String role = (String) attrs.getRequest().getAttribute("role");
+            Long requestingUserId = (Long) attrs.getRequest().getAttribute("userId");
+            if ("CUSTOMER".equals(role)) {
+                Long ownerUserId = app.getCustomer().getUserId();
+                if (requestingUserId == null
+                        || ownerUserId == null
+                        || !ownerUserId.equals(requestingUserId)) {
+                    throw new BusinessException(
+                            "You can only mark your own application as ready for review");
+                }
+            }
+        }
+
+        if (!Boolean.TRUE.equals(app.getAwaitingCustomerResponse())) {
+            throw new BusinessException(
+                    "Nothing to confirm - the branch officer isn't waiting for additional info on this application.");
+        }
+
+        app.setAwaitingCustomerResponse(Boolean.FALSE);
+        LoanApplication saved = applicationRepository.save(app);
+        log.info("Customer marked application {} as ready for review", id);
+        return toResponse(saved);
+    }
+
     @Override
     @Transactional
     @CircuitBreaker(name = SERVICE_NAME, fallbackMethod = "updateRemarksFallback")
@@ -333,6 +402,59 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
         LoanApplication app = findById(id);
         app.setRemarks(remarks);
         return toResponse(applicationRepository.save(app));
+    }
+
+    /**
+     * Branch officer asks the customer for more information before submitting the
+     * application for credit appraisal - typically when KYC/income docs are missing
+     * or insufficient. The application stays in DRAFT (still the customer's to edit);
+     * we just overwrite the remarks with the reason and fire a customer notification
+     * carrying the same text. History lives in the notification stream, not in remarks.
+     */
+    @Override
+    @Transactional
+    public LoanApplicationResponse requestMoreInfoFromCustomer(Long id, String reason) {
+        LoanApplication app = findById(id);
+        if (app.getStatus() != LoanApplicationStatus.DRAFT) {
+            throw new BusinessException(
+                    "Can only request more info on DRAFT applications. Current status: "
+                            + app.getStatus());
+        }
+        app.setRemarks(reason);
+        app.setAwaitingCustomerResponse(Boolean.TRUE);
+        LoanApplication saved = applicationRepository.save(app);
+        log.info("Branch officer requested more info for application {}: {}", id, reason);
+
+        // Fire customer notification. If the customer has no portal account
+        // (userId is null - typically a branch-officer-created customer who
+        // hasn't registered for the customer portal), the notification cannot
+        // be delivered. We surface that loudly in the logs so the branch
+        // officer knows to follow up by phone/email instead of relying on
+        // the customer seeing the in-app notification.
+        Long customerUserId = saved.getCustomer().getUserId();
+        if (customerUserId == null) {
+            log.warn("Application {} returned to customer {}, but that customer has no "
+                            + "portal account (userId is null). Notification was NOT sent. "
+                            + "Branch officer must follow up out-of-band.",
+                    id, saved.getCustomer().getCustomerId());
+        } else {
+            try {
+                notificationClient.sendNotification(new NotificationRequest(
+                        customerUserId,
+                        id,
+                        "Your loan application #" + id
+                                + " needs additional information from you before it can be submitted. "
+                                + reason,
+                        "APPLICATION_STATUS",
+                        "DRAFT"
+                ));
+            } catch (Exception e) {
+                log.warn("Notification failed for request-info on application {}: {}",
+                        id, e.getMessage());
+            }
+        }
+
+        return toResponse(saved);
     }
 
     @Override
@@ -453,7 +575,8 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
                 app.getApplicationDate(),
                 app.getStatus().name(),
                 app.getRemarks(),
-                app.getDocuments().size()
+                app.getDocuments().size(),
+                Boolean.TRUE.equals(app.getAwaitingCustomerResponse())
         );
     }
 
@@ -568,7 +691,7 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
 
         // ── Capture BEFORE save while customer is definitely loaded ──────────
         Long customerUserId = app.getCustomer().getUserId();
-        log.info("DEBUG NT-2 — customerUserId={} next={}", customerUserId, next);
+        log.info("DEBUG NT-2 - customerUserId={} next={}", customerUserId, next);
         app.setStatus(next);
         if (request.remarks() != null) app.setRemarks(request.remarks());
         log.info("Application {} internally updated from {} to {}", id, current, next);

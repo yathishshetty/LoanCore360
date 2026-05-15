@@ -21,23 +21,22 @@ import {
   Receipt,
   UserCog,
   Search,
+  Lock,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ROLES } from '../../utils/constants';
 import './Sidebar.css';
 
-// One stroke-icon set, sized consistently. Keeps the sidebar disciplined and
-// removes all emoji visual noise.
 const I = (Icon) => <Icon size={18} strokeWidth={1.8} />;
 
 const MENU_BY_ROLE = {
   [ROLES.CUSTOMER]: [
     { path: '/customer/dashboard', label: 'Dashboard', icon: I(LayoutDashboard) },
-    { path: '/customer/apply', label: 'Apply for Loan', icon: I(FilePlus) },
-    { path: '/customer/applications', label: 'My Applications', icon: I(ClipboardList) },
-    { path: '/customer/documents', label: 'My Documents', icon: I(Files) },
-    { path: '/customer/loans', label: 'My Loans', icon: I(Wallet) },
-    { path: '/customer/repayments', label: 'Repayments', icon: I(CreditCard) },
+    { path: '/customer/apply', label: 'Apply for Loan', icon: I(FilePlus), requiresProfile: true },
+    { path: '/customer/applications', label: 'My Applications', icon: I(ClipboardList), requiresProfile: true },
+    { path: '/customer/documents', label: 'My Documents', icon: I(Files), requiresProfile: true },
+    { path: '/customer/loans', label: 'My Loans', icon: I(Wallet), requiresProfile: true },
+    { path: '/customer/repayments', label: 'Repayments', icon: I(CreditCard), requiresProfile: true },
   ],
   [ROLES.BRANCH_OFFICER]: [
     { path: '/branch/dashboard', label: 'Dashboard', icon: I(LayoutDashboard) },
@@ -77,7 +76,7 @@ const MENU_BY_ROLE = {
 };
 
 const Sidebar = () => {
-  const { user } = useAuth();
+  const { user, customerId } = useAuth();
   const menuItems = (user && MENU_BY_ROLE[user.role]) || [];
 
   return (
@@ -90,18 +89,34 @@ const Sidebar = () => {
         </div>
       </div>
       <nav className="sidebar-nav">
-        {menuItems.map((item) => (
-          <NavLink
-            key={item.path}
-            to={item.path}
-            className={({ isActive }) =>
-              `nav-item ${isActive ? 'active' : ''}`
-            }
-          >
-            <span className="nav-icon" aria-hidden="true">{item.icon}</span>
-            <span>{item.label}</span>
-          </NavLink>
-        ))}
+        {menuItems.map((item) => {
+          const isLocked = item.requiresProfile && !customerId;
+
+          if (isLocked) {
+            return (
+              <span
+                key={item.path}
+                className="nav-item nav-item--locked"
+                title="Complete your customer profile to access this feature"
+              >
+                <span className="nav-icon" aria-hidden="true">{item.icon}</span>
+                <span>{item.label}</span>
+                <Lock size={13} strokeWidth={2} style={{ marginLeft: 'auto', opacity: 0.5 }} />
+              </span>
+            );
+          }
+
+          return (
+            <NavLink
+              key={item.path}
+              to={item.path}
+              className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+            >
+              <span className="nav-icon" aria-hidden="true">{item.icon}</span>
+              <span>{item.label}</span>
+            </NavLink>
+          );
+        })}
       </nav>
     </aside>
   );

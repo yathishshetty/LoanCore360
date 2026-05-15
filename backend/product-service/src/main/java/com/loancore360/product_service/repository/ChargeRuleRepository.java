@@ -27,5 +27,5 @@ public interface ChargeRuleRepository extends JpaRepository<ChargeRule, Long> {
 
     Optional<ChargeRule> findByChargeIdAndIsDeletedFalse(Long chargeId);
     // NEW: used in fetchChargeOrThrow
-    // Soft-deleted charge returns 404 — cannot update or delete it again
+    // Soft-deleted charge returns 404 - cannot update or delete it again
 }

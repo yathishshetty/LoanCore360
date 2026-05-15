@@ -9,7 +9,7 @@ public interface DisbursementService {
     void closeDisbursement(Long disbursementId);
     void closeDisbursementByLoanAccount(Long loanAccountId);
 
-    /** Every disbursement, newest first — Operations history page. */
+    /** Every disbursement, newest first - Operations history page. */
     List<DisbursementDTO> getAllDisbursements();
 
     /** Disbursements for one loan account, newest first. */

@@ -37,8 +37,8 @@ const EXT_MIME = {
   csv: 'text/csv',
 };
 
-// Lifts whatever signal is available — explicit contentType, a real extension
-// on originalFileName, or the extension Spring kept on disk in fileUri — and
+// Lifts whatever signal is available - explicit contentType, a real extension
+// on originalFileName, or the extension Spring kept on disk in fileUri - and
 // produces { mime, ext }. application/octet-stream is treated as "no signal"
 // because that's the placeholder the backend falls back to.
 const resolveType = ({ contentType, originalFileName, fileUri } = {}) => {
@@ -71,10 +71,10 @@ const sniffMimeFromBytes = async (blob) => {
     // GIF87a / GIF89a
     if (hex.startsWith('474946383761') || hex.startsWith('474946383961'))
       return { mime: 'image/gif', ext: 'gif' };
-    // WEBP: RIFF....WEBP — chars 16..24 hex
+    // WEBP: RIFF....WEBP - chars 16..24 hex
     if (hex.startsWith('52494646') && hex.slice(16, 24) === '57454250')
       return { mime: 'image/webp', ext: 'webp' };
-    // ZIP container — DOCX / XLSX / PPTX (PK\x03\x04). We can't tell which
+    // ZIP container - DOCX / XLSX / PPTX (PK\x03\x04). We can't tell which
     // Office variant without parsing the archive, so default to DOCX which
     // is the most common case for loan-doc uploads.
     if (hex.startsWith('504b0304')) {
@@ -83,7 +83,7 @@ const sniffMimeFromBytes = async (blob) => {
         ext: 'docx',
       };
     }
-    // Old OLE2 — .doc / .xls / .ppt
+    // Old OLE2 - .doc / .xls / .ppt
     if (hex.startsWith('d0cf11e0a1b11ae1')) return { mime: 'application/msword', ext: 'doc' };
     return null;
   } catch {
@@ -112,10 +112,25 @@ export const applicationApi = {
 
   // Backend: PATCH /api/v1/applications/{id}/submit (not POST).
   // This same endpoint handles BOTH initial submission AND re-submission
-  // after the approver returns an application for more info — the returned
+  // after the approver returns an application for more info - the returned
   // app sits in DRAFT, the customer revises it, and the branch officer hits
   // submit again to push it back through the appraisal pipeline.
   submit: (id) => axiosClient.patch(`${BASE}/${id}/submit`),
+
+  // Backend: POST /api/v1/applications/{id}/request-info
+  // Branch officer asks the customer for more info before submitting (e.g.
+  // missing salary slip, illegible address proof). Only valid on DRAFT
+  // applications. The backend overwrites remarks with the reason and fires
+  // a customer notification carrying the same text.
+  requestMoreInfo: (id, reason) =>
+    axiosClient.post(`${BASE}/${id}/request-info`, { reason }),
+
+  // Backend: POST /api/v1/applications/{id}/ready-for-review
+  // Customer's explicit confirmation that they've addressed the branch
+  // officer's request for more info. Clears the awaitingCustomerResponse
+  // flag so the application reappears in the branch officer's active queue.
+  markReadyForReview: (id) =>
+    axiosClient.post(`${BASE}/${id}/ready-for-review`),
 
   // Backend signature:
   //   POST /api/v1/applications/{id}/documents?documentType=<DocumentType>
@@ -132,7 +147,7 @@ export const applicationApi = {
       headers: { 'Content-Type': undefined },
       params: { documentType },
     }),
-  // silent: true — an application with no documents shouldn't pop an error toast.
+  // silent: true - an application with no documents shouldn't pop an error toast.
   getDocuments: (id) =>
     axiosClient.get(`${BASE}/${id}/documents`, { silent: true }),
 
@@ -160,7 +175,7 @@ export const documentApi = {
     axiosClient.delete(`${BASE}/${applicationId}/documents/${documentId}`),
   // Streams the file with the JWT attached and returns { blob, mime, ext }.
   // Detection priority (most → least reliable):
-  //   1. Magic bytes in the file itself (foolproof — looks at actual content)
+  //   1. Magic bytes in the file itself (foolproof - looks at actual content)
   //   2. Metadata chain: contentType → originalFileName ext → fileUri ext
   //   3. Last resort: application/octet-stream
   // The returned blob is RE-TYPED with the detected MIME so <iframe>/<img>
@@ -172,7 +187,7 @@ export const documentApi = {
     );
     const raw = resp instanceof Blob ? resp : new Blob([resp]);
 
-    // Try magic-byte sniffing first — most reliable signal.
+    // Try magic-byte sniffing first - most reliable signal.
     const sniffed = await sniffMimeFromBytes(raw);
     // Fall back to metadata-derived resolution.
     const meta = resolveType(doc);

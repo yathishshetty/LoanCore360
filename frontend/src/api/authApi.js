@@ -10,7 +10,7 @@ import { SERVICE } from '../utils/constants';
 // Note on role assignment:
 //   The backend currently accepts any role on /auth/register, so the UI restricts
 //   self-registration to CUSTOMER as a UX convention only. Staff users (BRANCH_OFFICER,
-//   APPROVER, OPERATIONS, COLLECTIONS, ADMIN) are seeded directly in MySQL — see the
+//   APPROVER, OPERATIONS, COLLECTIONS, ADMIN) are seeded directly in MySQL - see the
 //   identity_db.users INSERT we ran. There is intentionally no adminRegister() here
 //   because the corresponding backend endpoint does not exist.
 export const authApi = {
@@ -19,7 +19,7 @@ export const authApi = {
   // Public self-registration. UI sends role=CUSTOMER; backend trusts it.
   register: (data) => axiosClient.post(`${SERVICE.IDENTITY}/auth/register`, data),
 
-  // POST /auth/logout — backend reads the bearer token, extracts userId+role,
+  // POST /auth/logout - backend reads the bearer token, extracts userId+role,
   // and writes a LOGOUT row to identity_db.audit_log. Marked silent so a
   // failed network call doesn't pop a toast right as we're navigating to /login.
   logout: () =>

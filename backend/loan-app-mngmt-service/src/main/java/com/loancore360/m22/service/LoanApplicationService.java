@@ -27,6 +27,8 @@ public interface LoanApplicationService {
     LoanApplicationResponse submitApplication(Long id);
     LoanApplicationResponse updateApplicationStatus(Long id, StatusUpdateRequest request);
     LoanApplicationResponse updateRemarks(Long id, String remarks);
+    LoanApplicationResponse requestMoreInfoFromCustomer(Long id, String reason);
+    LoanApplicationResponse markReadyForReview(Long id);
     void deleteApplication(Long id);
     EligibilityResponse checkEligibility(Long id);
     Map<String, Object> getApplicationStatistics();
