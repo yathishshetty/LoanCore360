@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { applicationApi } from '../../api/applicationApi';
 import { loanAccountApi } from '../../api/loanAccountApi';
@@ -12,6 +13,7 @@ import { formatCurrency, formatCurrencyCompact, formatDate } from '../../utils/h
 import { APPLICATION_STATUS } from '../../utils/constants';
 
 const MyLoans = () => {
+  const location = useLocation();
   const { customerId } = useAuth();
   const [loans, setLoans] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -70,8 +72,18 @@ const MyLoans = () => {
     }
   }, [customerId]);
 
+  // Re-fetch on every visit AND on window focus, so an approval that
+  // arrives while the customer is on a different tab is reflected here as
+  // soon as they switch back - "Pending disbursement" rows appear without
+  // needing a manual reload.
   useEffect(() => {
     fetchLoans();
+  }, [fetchLoans, location.key]);
+
+  useEffect(() => {
+    const onFocus = () => fetchLoans();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
   }, [fetchLoans]);
 
   const viewSchedule = async (loan) => {

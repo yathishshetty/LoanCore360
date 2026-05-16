@@ -39,10 +39,19 @@ public class AuditAspect {
             String userIdHeader = request.getHeader("X-User-Id");
             if (userIdHeader == null) return;
 
+            String resource = request.getRequestURI();
+            String method   = request.getMethod();
+
+            // Skip internal endpoints - service-to-service plumbing called
+            // by appraisal-service / loan-account-and-disburse-service /
+            // delinquency-collection-npa-service via Feign. Not user actions.
+            if (resource != null && resource.contains("/internal/")) return;
+            // Skip read-only navigation. Only mutations are user actions.
+            if ("GET".equalsIgnoreCase(method)) return;
+
             Long userId = Long.parseLong(userIdHeader);
             String role = request.getHeader("X-Role");
             String action = joinPoint.getSignature().getName().toUpperCase();
-            String resource = request.getRequestURI();
             String ip = request.getRemoteAddr();
 
             auditLogClient.logAction(new AuditLogRequest(

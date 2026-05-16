@@ -37,4 +37,16 @@ public class DisbursementController {
     public void closeDisbursement(@PathVariable Long loanAccountId) {
         service.closeDisbursementByLoanAccount(loanAccountId);
     }
+
+    /**
+     * Internal: true iff the total POSTED disbursement amount for the loan
+     * equals (or, just defensively, exceeds) the sanctioned amount. Used by
+     * loan-servicing-service's RepaymentService.reconcileSchedule to gate
+     * auto-close: a fully-paid partial schedule must NOT close the loan if
+     * more tranches are still expected.
+     */
+    @GetMapping("/internal/{loanAccountId}/fully-disbursed")
+    public Boolean isFullyDisbursed(@PathVariable Long loanAccountId) {
+        return service.isFullyDisbursed(loanAccountId);
+    }
 }

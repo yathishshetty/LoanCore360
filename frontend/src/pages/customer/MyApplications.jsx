@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ClipboardList, MessageSquareWarning, Check, Upload } from 'lucide-react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { ClipboardList, MessageSquareWarning, Check, Upload, RefreshCw } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { applicationApi } from '../../api/applicationApi';
 import { productApi } from '../../api/productApi';
@@ -12,6 +12,7 @@ import { toast } from 'react-toastify';
 
 const MyApplications = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { customerId } = useAuth();
   const [applications, setApplications] = useState([]);
   // productId → name lookup. The backend's LoanApplicationResponse only
@@ -48,8 +49,19 @@ const MyApplications = () => {
     }
   }, [customerId]);
 
+  // Re-fetch whenever this route is navigated to AND whenever the tab
+  // regains focus. Customers often switch tabs to read a status-change
+  // notification and come back here expecting the badge to be current;
+  // without these, the page would still show stale UNDER_REVIEW long after
+  // the approver decided.
   useEffect(() => {
     fetchApps();
+  }, [fetchApps, location.key]);
+
+  useEffect(() => {
+    const onFocus = () => fetchApps();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
   }, [fetchApps]);
 
   const handleDelete = async (id) => {
@@ -113,6 +125,15 @@ const MyApplications = () => {
             comes back to <strong>Draft</strong> so you can update it.
           </p>
         </div>
+        <button
+          className="btn btn-outline"
+          onClick={fetchApps}
+          title="Re-fetch the latest status for every application"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+        >
+          <RefreshCw size={16} strokeWidth={1.8} />
+          Refresh
+        </button>
       </div>
 
       {applications.length === 0 ? (

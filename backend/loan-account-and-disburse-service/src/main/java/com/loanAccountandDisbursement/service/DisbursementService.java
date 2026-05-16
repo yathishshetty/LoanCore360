@@ -14,4 +14,7 @@ public interface DisbursementService {
 
     /** Disbursements for one loan account, newest first. */
     List<DisbursementDTO> getDisbursementsForLoan(Long loanAccountId);
+
+    /** True iff cumulative POSTED disbursement >= sanctioned amount. */
+    boolean isFullyDisbursed(Long loanAccountId);
 }

@@ -9,11 +9,13 @@ import com.loan.appraisal_service.repository.ApprovalStageRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -103,51 +105,54 @@ public class ApprovalStageService {
             saved = approvalStageRepository.save(stage);
         }
 
-        // For every terminal decision (Approved / Rejected / SentBack) we just
+        // For every terminal decision (Approved / Rejected / SentBack) we
         // flip the loan application's status through loan-app-mngmt-service's
         // internal endpoint. That service is the single source of truth for
-        // status-change notifications to the customer - it picks the right
+        // customer-facing status-change notifications - it picks the right
         // message per status (APPROVED / REJECTED / DRAFT) and includes the
         // approver's remarks where relevant. We do NOT send a parallel
         // notification from here; that's what caused the duplicate
         // "approved by the branch officer" message in the bell.
+        //
+        // The patch call used to be wrapped in catch+log+continue, which is
+        // why the approver would see a green toast but the customer's app
+        // state never changed: the approver had no way to know the downstream
+        // hop failed. We now propagate as 502 so the UI shows the real error.
+        String targetStatus;
+        String fallbackReason;
         if (saved.getDecision() == Decision.Approved) {
-            try {
-                String reason = (saved.getNotes() != null && !saved.getNotes().isBlank())
-                        ? saved.getNotes()
-                        : "Approved by credit approver";
-                patchInternalStatus(saved.getApplicationId(), "APPROVED", reason);
-                log.info("Application {} moved to APPROVED", saved.getApplicationId());
-            } catch (Exception e) {
-                log.warn("Failed to auto-update application {} to APPROVED: {}",
-                        saved.getApplicationId(), e.getMessage());
-            }
-
+            targetStatus = "APPROVED";
+            fallbackReason = "Approved by credit approver";
         } else if (saved.getDecision() == Decision.SentBack) {
             // "Return for More Info" → DRAFT; ownership returns to the customer.
-            try {
-                String reason = (saved.getNotes() != null && !saved.getNotes().isBlank())
-                        ? saved.getNotes()
-                        : "Please review and resubmit with additional info.";
-                patchInternalStatus(saved.getApplicationId(), "DRAFT", reason);
-                log.info("Application {} moved back to DRAFT (returned for more info)",
-                        saved.getApplicationId());
-            } catch (Exception e) {
-                log.warn("Failed to move application {} back to DRAFT: {}",
-                        saved.getApplicationId(), e.getMessage());
-            }
-
+            targetStatus = "DRAFT";
+            fallbackReason = "Please review and resubmit with additional info.";
         } else if (saved.getDecision() == Decision.Rejected) {
-            try {
-                String reason = (saved.getNotes() != null && !saved.getNotes().isBlank())
-                        ? saved.getNotes()
-                        : "Rejected by credit approver";
-                patchInternalStatus(saved.getApplicationId(), "REJECTED", reason);
-                log.info("Application {} moved to REJECTED", saved.getApplicationId());
-            } catch (Exception e) {
-                log.warn("Failed to auto-update application {} to REJECTED: {}",
-                        saved.getApplicationId(), e.getMessage());
-            }
+            targetStatus = "REJECTED";
+            fallbackReason = "Rejected by credit approver";
+        } else {
+            // Pending / unknown - no status flip needed.
+            return toResponse(saved);
+        }
+
+        String reason = (saved.getNotes() != null && !saved.getNotes().isBlank())
+                ? saved.getNotes()
+                : fallbackReason;
+        try {
+            patchInternalStatus(saved.getApplicationId(), targetStatus, reason);
+            log.info("Application {} moved to {}", saved.getApplicationId(), targetStatus);
+        } catch (Exception e) {
+            log.error("Failed to move application {} to {}: {}",
+                    saved.getApplicationId(), targetStatus, e.getMessage(), e);
+            // @Transactional on this method means the ApprovalStage row
+            // ALSO rolls back, so the approver can retry the decision
+            // cleanly instead of being stuck with a half-recorded state.
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Could not update application " + saved.getApplicationId()
+                            + " to " + targetStatus + " (" + e.getMessage()
+                            + "). Decision was NOT recorded. Please retry; if "
+                            + "the issue persists, verify loan-app-mngmt-service "
+                            + "is reachable.");
         }
 
         return toResponse(saved);

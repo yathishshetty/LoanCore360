@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Briefcase, CheckCircle2, Send, AlertTriangle } from 'lucide-react';
+import React, { useEffect, useState, useCallback } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { Briefcase, CheckCircle2, Send, AlertTriangle, RefreshCw } from 'lucide-react';
 import { loanAccountApi } from '../../api/loanAccountApi';
 import { reportsApi } from '../../api/reportsApi';
 import StatCard from '../../components/common/StatCard';
@@ -10,25 +10,38 @@ import { formatCurrency, formatCurrencyCompact, formatDate } from '../../utils/h
 
 const OperationsDashboard = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [loans, setLoans] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    const fetch = async () => {
-      try {
-        const [, l] = await Promise.all([
-          reportsApi.getDashboardStats().catch(() => null),
-          loanAccountApi.getAll(),
-        ]);
-        setLoans(l || []);
-      } catch {
-        // handled
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetch();
+  // Pulled out + useCallback so location.key + focus effects share one
+  // reference. Previously this dashboard fetched only on mount, so the
+  // NPA tile stayed stale after Operations ran the Mark-Overdue sweep -
+  // even though every customer's loan had just flipped to NPA in the
+  // backend, the tile kept saying 0 until a hard reload.
+  const fetchLoans = useCallback(async () => {
+    try {
+      const [, l] = await Promise.all([
+        reportsApi.getDashboardStats().catch(() => null),
+        loanAccountApi.getAll(),
+      ]);
+      setLoans(l || []);
+    } catch {
+      // handled
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchLoans();
+  }, [fetchLoans, location.key]);
+
+  useEffect(() => {
+    const onFocus = () => fetchLoans();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [fetchLoans]);
 
   if (loading) return <Loader />;
 
@@ -50,6 +63,16 @@ const OperationsDashboard = () => {
           <h1 className="page-title">Operations Dashboard</h1>
           <p className="page-subtitle">Loan accounts, disbursements & servicing</p>
         </div>
+        <button
+          type="button"
+          className="btn btn-outline"
+          onClick={fetchLoans}
+          title="Re-fetch loan counts so the NPA tile reflects the latest sweep"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+        >
+          <RefreshCw size={16} strokeWidth={1.8} />
+          Refresh
+        </button>
       </div>
 
       <div className="stats-grid">

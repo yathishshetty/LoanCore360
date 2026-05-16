@@ -3,6 +3,7 @@ package Delinquency_Collections_NPAModule.controller;
 import Delinquency_Collections_NPAModule.dto.CollectionActionRequest;
 import Delinquency_Collections_NPAModule.dto.DelinquencyResponseDTO;
 import Delinquency_Collections_NPAModule.dto.NotifyCustomerRequest;
+import Delinquency_Collections_NPAModule.dto.SyncAllResponse;
 import Delinquency_Collections_NPAModule.entity.CollectionAction;
 import Delinquency_Collections_NPAModule.service.CollectionsService;
 import jakarta.validation.Valid;
@@ -61,5 +62,26 @@ public class CollectionsController {
             @Valid @RequestBody NotifyCustomerRequest request) {
         return ResponseEntity.ok(
                 collectionsService.notifyCustomer(loanId, request));
+    }
+
+    // ── End-of-day sweep: recompute DPD for every active loan, write /
+    //    update DelinquencyRecord rows, flip NPAs where appropriate,
+    //    propagate NPA across each customer's other ACTIVE loans, and
+    //    auto-resolve fully-repaid loans. Triggered by Operations after
+    //    the schedule Mark-Overdue sweep, and by Collections from their
+    //    dashboard at the start of the day.
+    @PostMapping("/sync-all")
+    public ResponseEntity<SyncAllResponse> syncAll() {
+        return ResponseEntity.ok(collectionsService.syncAll());
+    }
+
+    // ── Per-officer Action Log feed. Returns every CollectionAction the
+    //    requesting officer has recorded across every loan they've touched
+    //    (newest first). ADMIN sees the bank-wide feed for oversight. The
+    //    scoping happens server-side in CollectionsService.getMyActions so
+    //    the client can't paper over it.
+    @GetMapping("/my-actions")
+    public ResponseEntity<List<CollectionAction>> getMyActions() {
+        return ResponseEntity.ok(collectionsService.getMyActions());
     }
 }

@@ -32,4 +32,16 @@ public class CollectionAction {
 
     @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "yyyy-MM-dd HH:mm:ss")
     private LocalDateTime actionDate;
+
+    // ID of the Collections officer who recorded this action. Used to scope
+    // the Action Log so officer A doesn't see officer B's notes. Nullable
+    // so historical rows created before this column was added still load.
+    // ADMIN sees every row regardless.
+    private Long createdByUserId;
+
+    // Cached username of the officer at the time of the action so the
+    // dashboard can show "Posted by Alice" without a Feign hop to
+    // identity-service. Not authoritative - if the user is renamed later,
+    // the source of truth lives in identity-service.
+    private String createdByUsername;
 }

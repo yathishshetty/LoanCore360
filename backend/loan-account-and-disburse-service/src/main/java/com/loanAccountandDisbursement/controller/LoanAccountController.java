@@ -73,4 +73,24 @@ public class LoanAccountController {
     public List<LoanAccount> getLoansByCustomerInternal(@PathVariable Long customerId) {
         return service.getLoansByCustomer(customerId);
     }
+
+    // Internal: list every loan account in the system. Used by the
+    // delinquency service's sync-all sweep so it can iterate, recompute
+    // DPD for each loan, and flip NPAs where appropriate. authenticated()
+    // only - same pattern as the rest of /internal/**.
+    @GetMapping("/internal/all")
+    public List<LoanAccount> getAllLoansInternal() {
+        return service.getAllLoans();
+    }
+
+    // Internal: cheap boolean probe - true iff the customer has at least
+    // one loan_account row with status = NPA. Used by loan-app-mngmt-service's
+    // createApplication as a defense-in-depth check that doesn't rely on
+    // the (potentially stale) customer.customerStatus BLACKLIST flag.
+    // Cheaper than returning the whole list when the caller only wants the
+    // verdict.
+    @GetMapping("/internal/customer/{customerId}/has-npa")
+    public Boolean customerHasAnyNpaLoan(@PathVariable Long customerId) {
+        return service.customerHasAnyNpaLoan(customerId);
+    }
 }

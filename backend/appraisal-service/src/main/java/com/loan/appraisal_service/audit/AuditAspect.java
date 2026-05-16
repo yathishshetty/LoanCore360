@@ -38,8 +38,17 @@ public class AuditAspect {
 
             if (userId == null) return;
 
-            String action   = joinPoint.getSignature().getName().toUpperCase();
             String resource = request.getRequestURI();
+            String method   = request.getMethod();
+
+            // Skip internal endpoints - they're service-to-service plumbing,
+            // not user actions, and shouldn't pollute the audit log.
+            if (resource != null && resource.contains("/internal/")) return;
+            // Skip read-only navigation. Only mutations (POST/PUT/PATCH/DELETE)
+            // are auditable user actions; GET-ing a dashboard is not.
+            if ("GET".equalsIgnoreCase(method)) return;
+
+            String action   = joinPoint.getSignature().getName().toUpperCase();
             String ip       = request.getRemoteAddr();
             String role     = (String) request.getAttribute("role");
 

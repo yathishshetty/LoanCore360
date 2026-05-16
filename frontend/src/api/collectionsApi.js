@@ -45,4 +45,18 @@ export const collectionsApi = {
   // CollectionAction of type EMAIL for the audit trail.
   notify: (loanAccountId, message) =>
     axiosClient.post(`${BASE}/notify/${loanAccountId}`, { message }),
+
+  // POST /api/collections/sync-all - end-of-day sweep. Walks every active
+  // loan, recomputes DPD, writes delinquency rows, flips NPAs where DPD
+  // crossed 90, propagates NPA across each customer's ACTIVE siblings, and
+  // auto-resolves fully repaid loans. Allowed for OPERATIONS in addition to
+  // COLLECTIONS + ADMIN, since Operations chains this after the schedule
+  // Mark-Overdue sweep. Returns a summary object.
+  syncAll: () => axiosClient.post(`${BASE}/sync-all`),
+
+  // GET /api/collections/my-actions - every action the calling officer
+  // recorded, across all loans, newest first. ADMIN sees the bank-wide
+  // feed instead. Scoping is server-side: an officer cannot peek at
+  // another officer's notes by tampering with this call.
+  getMyActions: () => axiosClient.get(`${BASE}/my-actions`),
 };

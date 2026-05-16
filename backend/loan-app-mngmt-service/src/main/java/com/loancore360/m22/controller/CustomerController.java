@@ -167,5 +167,36 @@ public class CustomerController {
         return ResponseEntity.ok(ApiResponse.ok(customerService.checkCustomerEligibility(id)));
     }
 
+    // ─── INTERNAL (service-to-service Feign) ───────────────────────────────────
+    //
+    // Both endpoints sit under /api/v1/customers/internal/** and are gated
+    // only by authenticated() in SecurityConfig. They are not meant for human
+    // callers and are excluded from the audit log (every AuditAspect skips
+    // URIs containing /internal/).
+    //
+    // GET /internal/{id}/status: cheap status probe used by
+    //   loan-account-and-disburse-service before booking a loan account, so a
+    //   BLACKLISTED customer (typically after an NPA flip on one of their
+    //   other loans) cannot have new loans booked even from previously-
+    //   approved applications.
+    //
+    // POST /internal/{id}/status: set the status. Used by
+    //   delinquency-collection-npa-service when an NPA cascade requires
+    //   blacklisting the underlying customer. The user-facing
+    //   PATCH /{id}/status endpoint stays restricted to BRANCH_OFFICER/ADMIN
+    //   for human-initiated state changes; this internal one keeps the
+    //   automated path off the privileged matcher.
 
+    @GetMapping("/internal/{id}/status")
+    public ResponseEntity<String> getCustomerStatusInternal(@PathVariable Long id) {
+        CustomerResponse c = customerService.getCustomerById(id);
+        return ResponseEntity.ok(c.customerStatus());
+    }
+
+    @PostMapping("/internal/{id}/status")
+    public ResponseEntity<CustomerResponse> setCustomerStatusInternal(
+            @PathVariable Long id,
+            @RequestParam CustomerStatus status) {
+        return ResponseEntity.ok(customerService.updateCustomerStatus(id, status));
+    }
 }

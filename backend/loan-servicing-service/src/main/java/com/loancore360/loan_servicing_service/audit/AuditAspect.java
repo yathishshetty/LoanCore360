@@ -43,8 +43,18 @@ public class AuditAspect {
 
             if (userId == null) return;
 
-            String action   = joinPoint.getSignature().getName().toUpperCase();
             String resource = request.getRequestURI();
+            String method   = request.getMethod();
+
+            // Skip internal endpoints - service-to-service Feign targets,
+            // not user actions.
+            if (resource != null && resource.contains("/internal/")) return;
+            // Skip read-only navigation. Only mutations (record repayment,
+            // mark overdue sweep, generate schedule, post accrual) are
+            // auditable; GETing the schedule / repayment history is not.
+            if ("GET".equalsIgnoreCase(method)) return;
+
+            String action   = joinPoint.getSignature().getName().toUpperCase();
             String ip       = request.getRemoteAddr();
             String role     = (String) request.getAttribute("role");
 

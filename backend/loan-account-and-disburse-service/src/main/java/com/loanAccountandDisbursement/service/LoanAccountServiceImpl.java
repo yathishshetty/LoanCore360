@@ -50,6 +50,71 @@ public class LoanAccountServiceImpl implements LoanAccountService {
                     "Loan account can only be created for APPROVED applications. " +
                             "Current status: " + application.getStatus());
         }
+
+        // ── Validate: Customer must not be BLACKLISTED ───────────────────────
+        // A customer who has any NPA loan is BLACKLISTED in loan-app-mngmt-service
+        // (set automatically during NPA propagation; see CollectionsService.
+        // propagateNpaAcrossCustomerLoans). Such a customer cannot have new
+        // loan accounts booked even from older approved applications - the
+        // approval was for a customer who was creditworthy at the time, and
+        // they no longer are. The Operations Create-Loan-Account picker
+        // also filters these client-side; this is the defense-in-depth.
+        //
+        // Best-effort: a Feign failure on the freshly-added /internal/{id}/status
+        // endpoint logs a warning and lets booking proceed, since the
+        // outage path is more harmful than the rare race window. The
+        // 422 fires the moment we have a definitive BLACKLISTED answer.
+        String customerStatus = application.getCustomerStatus();
+        if (customerStatus == null && application.getCustomerId() != null) {
+            try {
+                customerStatus = loanApplicationClient
+                        .getCustomerStatus(application.getCustomerId());
+            } catch (Exception e) {
+                log.warn("Could not fetch customer status for customerId={} - "
+                        + "letting booking proceed. {}",
+                        application.getCustomerId(), e.getMessage());
+            }
+        }
+        if ("BLACKLISTED".equalsIgnoreCase(customerStatus)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Customer is BLACKLISTED (typically due to an NPA loan) and "
+                            + "cannot have new loan accounts booked. Resolve the "
+                            + "underlying NPA before re-attempting.");
+        }
+        if ("CLOSED".equalsIgnoreCase(customerStatus)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Customer account is CLOSED and cannot have new loan accounts booked.");
+        }
+
+        // Defense in depth: the BLACKLISTED flag is set async by
+        // CollectionsService.propagateNpaAcrossCustomerLoans, which means
+        // there's a window between "first loan went NPA" and "customer flag
+        // updated" where an ACTIVE customer could be booked into ANOTHER
+        // loan even though they're already in default. The flag check above
+        // misses that race. So we ALSO query the customer's loan-account
+        // portfolio directly: if any existing loan is NPA, refuse the new
+        // booking. This is the bulletproof check; the flag is the fast path.
+        if (application.getCustomerId() != null) {
+            try {
+                List<LoanAccount> existingLoans =
+                        getLoansByCustomer(application.getCustomerId());
+                boolean anyNpa = existingLoans != null
+                        && existingLoans.stream().anyMatch(l ->
+                                l != null && l.getStatus() == LoanStatus.NPA);
+                if (anyNpa) {
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                            "Customer already has at least one NPA loan and "
+                                    + "cannot have new loan accounts booked. "
+                                    + "Resolve the existing NPA exposure first.");
+                }
+            } catch (ResponseStatusException rse) {
+                throw rse;
+            } catch (Exception e) {
+                log.warn("Could not check customer NPA portfolio for "
+                        + "customerId={} - letting booking proceed. {}",
+                        application.getCustomerId(), e.getMessage());
+            }
+        }
         if (dto.getSanctionedAmount()
                 .compareTo(application.getRequestedAmount()) > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -225,6 +290,19 @@ public class LoanAccountServiceImpl implements LoanAccountService {
                     applicationId, e.getMessage());
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Unable to verify application. Try again later."); // → 503
+        }
+    }
+
+    @Override
+    public boolean customerHasAnyNpaLoan(Long customerId) {
+        if (customerId == null) return false;
+        try {
+            return getLoansByCustomer(customerId).stream()
+                    .anyMatch(l -> l != null && l.getStatus() == LoanStatus.NPA);
+        } catch (Exception e) {
+            log.warn("Could not determine NPA status for customerId={}: {}",
+                    customerId, e.getMessage());
+            return false;
         }
     }
 

@@ -37,8 +37,18 @@ public class AuditAspect {
 
             if (userId == null) return;
 
-            String action   = joinPoint.getSignature().getName().toUpperCase();
             String resource = request.getRequestURI();
+            String method   = request.getMethod();
+
+            // Skip internal endpoints - service-to-service plumbing.
+            if (resource != null && resource.contains("/internal/")) return;
+            // Skip read-only navigation. Listing products, fetching the
+            // current interest rule etc. are page loads, not user actions.
+            // Admin product/rule/charge mutations (POST/PUT/PATCH/DELETE)
+            // still get audited.
+            if ("GET".equalsIgnoreCase(method)) return;
+
+            String action   = joinPoint.getSignature().getName().toUpperCase();
             String ip       = request.getRemoteAddr();
             String role     = (String) request.getAttribute("role");
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { AlertTriangle, FilePlus, Clock, CheckCircle2, Wallet, XCircle } from 'lucide-react';
+import { AlertTriangle, FilePlus, Clock, CheckCircle2, Wallet, XCircle, Ban } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { applicationApi } from '../../api/applicationApi';
 import StatCard from '../../components/common/StatCard';
@@ -73,6 +73,16 @@ const CustomerDashboard = () => {
 
   if (loading) return <Loader />;
 
+  // Customer is BLACKLISTED if any application carries that status flag.
+  // The backend sets it on the Customer entity (single source of truth) and
+  // every LoanApplicationResponse now includes a customerStatus snapshot,
+  // so reading any element works. A blacklisted customer cannot apply for
+  // new loans or mark drafts ready - the backend enforces those rules too,
+  // we surface a clear banner here so the user understands why.
+  const blacklisted = applications.some(
+    (a) => (a.customerStatus || '').toUpperCase() === 'BLACKLISTED'
+  );
+
   const draft = applications.filter((a) => a.status === APPLICATION_STATUS.DRAFT).length;
   const submitted = applications.filter(
     (a) => a.status === APPLICATION_STATUS.SUBMITTED || a.status === APPLICATION_STATUS.UNDER_REVIEW
@@ -90,10 +100,49 @@ const CustomerDashboard = () => {
           <h1 className="page-title">My Dashboard</h1>
           <p className="page-subtitle">Manage your loan applications</p>
         </div>
-        <button className="btn btn-primary" onClick={() => navigate('/customer/apply')}>
+        <button
+          className="btn btn-primary"
+          onClick={() => navigate('/customer/apply')}
+          disabled={blacklisted}
+          title={
+            blacklisted
+              ? 'Your account is blacklisted. Resolve your existing NPA loan before applying.'
+              : ''
+          }
+        >
           + Apply for New Loan
         </button>
       </div>
+
+      {blacklisted && (
+        <div
+          style={{
+            background: '#fef2f2',
+            border: '1px solid #fca5a5',
+            borderRadius: 8,
+            padding: '14px 18px',
+            marginBottom: 16,
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: 12,
+            fontSize: 14,
+            color: '#991b1b',
+          }}
+        >
+          <Ban size={20} strokeWidth={2} style={{ flexShrink: 0, marginTop: 2 }} />
+          <div>
+            <strong>Your account is currently blacklisted.</strong>
+            <div style={{ marginTop: 4, fontSize: 13 }}>
+              One of your loans was classified as a Non-Performing Asset
+              (more than 90 days overdue). Until the underlying NPA is
+              resolved, you cannot apply for new loans, draft applications,
+              or have new loan accounts booked on your behalf. Please clear
+              the overdue amount or contact your branch officer to discuss
+              a restructuring plan.
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="stats-grid">
         <StatCard label="Draft" value={draft} icon={<FilePlus size={22} strokeWidth={1.7} />} />

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Briefcase, AlertTriangle } from 'lucide-react';
 import { loanAccountApi } from '../../api/loanAccountApi';
 import { repaymentApi, scheduleApi } from '../../api/repaymentApi';
+import { collectionsApi } from '../../api/collectionsApi';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
 import EmptyState from '../../components/common/EmptyState';
@@ -40,28 +41,59 @@ const OpsRepayments = () => {
     fetchLoans();
   }, []);
 
-  // End-of-day sweep: any DUE installment whose dueDate is in the past flips
-  // to OVERDUE. Without this, the Collections dashboard misses defaulted
-  // EMIs until someone manually pokes each loan via sync-status. This is
-  // also what we run while testing collections after backdating schedule
-  // dates with SQL.
+  // End-of-day sweep, two phases chained behind one click:
+  //   1. Mark every DUE installment whose dueDate is past TODAY as OVERDUE
+  //      (loan-servicing-service).
+  //   2. Re-run delinquency sync for every active loan
+  //      (delinquency-collection-npa-service): DPD is recomputed, the
+  //      DelinquencyRecord is created / updated, anything past 90 DPD
+  //      flips to NPA on both the delinquency record AND the LoanAccount
+  //      itself, and every other ACTIVE loan held by the same customer
+  //      is also flipped to NPA (cross-loan contagion).
+  //
+  // Without phase 2, marking installments overdue does nothing visible
+  // on the Operations dashboard NPA tile or the Collections list - the
+  // delinquency service only acts when somebody asks it to. Chaining
+  // the two phases means Operations gets a single, atomic end-of-day
+  // close button that matches what banks actually run.
   const handleMarkOverdue = async () => {
     if (!window.confirm(
-      'Sweep every DUE installment past its due date and flip it to OVERDUE? '
-      + 'Run this at end-of-day so Collections sees the right picture tomorrow.'
+      'End-of-day sweep:\n'
+      + '  1. Mark every past-due DUE installment as OVERDUE.\n'
+      + '  2. Recompute delinquency for every loan and flip NPAs '
+        + '(plus the customer\'s other active loans, if any).\n\n'
+      + 'Proceed?'
     )) {
       return;
     }
     try {
       await scheduleApi.markOverdue();
-      toast.success('Overdue installments swept. Collections dashboard will reflect this on next refresh.');
-      // Reload details for the currently-selected loan, if any, so the
-      // operator sees the new OVERDUE rows immediately.
-      if (selected) {
-        loadDetails(selected);
-      }
     } catch {
-      // handled by axios interceptor
+      // axios interceptor toasted the error; abort the sync step.
+      return;
+    }
+    try {
+      const summary = await collectionsApi.syncAll();
+      // Backend returns { loansScanned, loansSkipped, delinquenciesUpdated,
+      //                   newNpa, autoResolved, failures }.
+      // Build a single concise toast that calls out the bits operations care
+      // about: how many new NPAs landed (so they know to alert the recovery
+      // team), how many auto-cleared, and whether anything failed.
+      const parts = [];
+      parts.push(`${summary?.delinquenciesUpdated ?? 0} delinquencies updated`);
+      if (summary?.newNpa) parts.push(`${summary.newNpa} flipped to NPA`);
+      if (summary?.autoResolved) parts.push(`${summary.autoResolved} auto-resolved`);
+      if (summary?.failures) parts.push(`${summary.failures} failed - check logs`);
+      toast.success(`Sweep complete. ${parts.join(' · ')}.`);
+    } catch {
+      // Phase 1 already succeeded; let the operator know.
+      toast.warning('Installments marked overdue, but delinquency sync failed. '
+        + 'Open Collections and trigger sync from there.');
+    }
+    // Reload details for the currently-selected loan, if any, so the
+    // operator sees the new OVERDUE rows + DPD-driven status immediately.
+    if (selected) {
+      loadDetails(selected);
     }
   };
 

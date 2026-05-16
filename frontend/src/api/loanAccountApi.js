@@ -23,8 +23,12 @@ export const loanAccountApi = {
   // Create a loan account from an approved application (Operations).
   create: (data) => axiosClient.post(`${LA}/create`, data),
 
-  // Internal close - gateway routes through to /disbursement/internal/**.
-  close: (id) => axiosClient.post(`${DB}/internal/${id}/close`),
+  // Close a loan account manually. Backend exposes this as
+  // POST /loanaccount/{id}/status with the new status in the body.
+  // The previously-wired /disbursement/internal/{id}/close endpoint
+  // never existed, so every Close click 404'd silently.
+  close: (id) =>
+    axiosClient.post(`${LA}/${id}/status`, { status: 'CLOSED' }),
 
   // Record a disbursement (Operations). Triggers EMI schedule generation
   // server-side, posts a GL ledger entry, and notifies the customer.

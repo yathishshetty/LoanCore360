@@ -11,4 +11,6 @@ public interface LoanAccountService {
     List<LoanAccount> getAllLoans();
     List<LoanAccount> getLoansByCustomer(Long customerId);
     LoanAccount updateStatus(Long id, String status); // ← Chain 5 & 7
+    /** True iff the customer has at least one loan_account row with status = NPA. */
+    boolean customerHasAnyNpaLoan(Long customerId);
 }

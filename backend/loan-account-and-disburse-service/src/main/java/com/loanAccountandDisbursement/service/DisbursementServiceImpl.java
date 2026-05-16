@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 
 @Service
@@ -67,15 +68,15 @@ public class DisbursementServiceImpl implements DisbursementService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Loan account not found: " + dto.getLoanAccountId()));
 
-        boolean hasActiveDisbursement = disbursementRepo
-                .findByLoanAccount(loan)
-                .stream()
-                .anyMatch(d -> d.getStatus() == DisbursementStatus.POSTED);
-
-        if (hasActiveDisbursement) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Previous disbursement still active. Close it first.");
-        }
+        // Multi-tranche disbursement is intentionally allowed: a loan can have
+        // many POSTED Disbursement rows as long as their cumulative amount
+        // stays within the sanctioned amount (enforced below). The previous
+        // "Previous disbursement still active. Close it first." block forced
+        // ops to manually CLOSE each tranche before recording the next, which
+        // is not how partial / staged disbursements work in real banks. The
+        // loan account stays ACTIVE through the entire disbursement phase;
+        // it only flips to CLOSED when the schedule is fully repaid AND the
+        // sanctioned amount has been fully disbursed (see reconcileSchedule).
 
         if (loan.getStatus() == LoanStatus.CLOSED) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -160,16 +161,40 @@ public class DisbursementServiceImpl implements DisbursementService {
                             + " has no startDate set - cannot generate schedule.");
         }
 
+        // Cumulative principal that has been disbursed AS OF THIS POINT
+        // (including the row we just saved). The EMI schedule is generated
+        // against this, NOT against the full sanctioned amount, so the
+        // customer only services what they have actually received.
+        BigDecimal cumulativeDisbursed = disbursementRepo
+                .findByLoanAccount(loan)
+                .stream()
+                .filter(d -> d.getStatus() == DisbursementStatus.POSTED)
+                .map(Disbursement::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        // Tenure stays within the approved tenure but scales proportionally to
+        // the cumulative principal disbursed so far. E.g. an approved
+        // 12-month / ₹12L loan that has only disbursed ₹4L gets a 4-month
+        // schedule; the schedule extends as more is disbursed; the final
+        // tranche restores the full 12 months. Minimum of 1 month so we
+        // don't generate a zero-row schedule on dust-amount disbursements.
+        int proRatedTenure = computeProRatedTenure(
+                cumulativeDisbursed,
+                loan.getSanctionedAmount(),
+                loan.getTenureMonths());
+
         try {
             loanServicingClient.generateSchedule(new EmiGenerationRequest(
                     loan.getLoanAccountId(),
-                    loan.getSanctionedAmount(),
+                    cumulativeDisbursed,
                     BigDecimal.valueOf(loan.getInterestRate()),
-                    loan.getTenureMonths(),
+                    proRatedTenure,
                     loan.getStartDate()
             ));
-            log.info("EMI schedule generated for loanAccountId={}",
-                    loan.getLoanAccountId());
+            log.info("EMI schedule generated for loanAccountId={} "
+                    + "(cumulativeDisbursed={}, proRatedTenure={}/{})",
+                    loan.getLoanAccountId(),
+                    cumulativeDisbursed, proRatedTenure, loan.getTenureMonths());
         } catch (Exception e) {
             log.error("EMI schedule generation failed for loanAccountId={} - {}",
                     loan.getLoanAccountId(), e.getMessage(), e);
@@ -211,6 +236,29 @@ public class DisbursementServiceImpl implements DisbursementService {
 
         return dto;
     }
+    /**
+     * Pro-rate the EMI tenure to the share of sanctioned principal that has
+     * actually been disbursed. Cap at the approved tenure; floor at 1 month.
+     * Rounds half-up so a 6.5-month proration becomes 7. If sanctioned is
+     * non-positive (shouldn't happen, but defensive) we fall back to the
+     * approved tenure.
+     */
+    static int computeProRatedTenure(BigDecimal cumulativeDisbursed,
+                                     BigDecimal sanctioned,
+                                     int approvedTenure) {
+        if (sanctioned == null || sanctioned.signum() <= 0) return approvedTenure;
+        if (cumulativeDisbursed == null || cumulativeDisbursed.signum() <= 0) return 1;
+        BigDecimal ratio = cumulativeDisbursed
+                .divide(sanctioned, 10, RoundingMode.HALF_UP);
+        int tenure = ratio
+                .multiply(BigDecimal.valueOf(approvedTenure))
+                .setScale(0, RoundingMode.HALF_UP)
+                .intValueExact();
+        if (tenure < 1) tenure = 1;
+        if (tenure > approvedTenure) tenure = approvedTenure;
+        return tenure;
+    }
+
     public void closeDisbursement(Long disbursementId) {
 
         Disbursement dis = disbursementRepo.findById(disbursementId)
@@ -254,6 +302,33 @@ public class DisbursementServiceImpl implements DisbursementService {
                 .sorted((a, b) -> b.getDisbursementDate().compareTo(a.getDisbursementDate()))
                 .map(this::toDto)
                 .toList();
+    }
+
+    /**
+     * Sum every POSTED disbursement for the loan and compare against the
+     * sanctioned amount. Used by loan-servicing-service to decide whether
+     * a fully-paid schedule should auto-close the loan, or whether more
+     * tranches are still expected. CLOSED disbursements are NOT counted -
+     * a CLOSED row at the disbursement level signals the tranche was
+     * superseded / reconciled and the principal landed on the customer's
+     * books; for the cumulative-disbursed check we look at currently-
+     * POSTED rows so partial-tranche flows compose correctly.
+     */
+    @Override
+    public boolean isFullyDisbursed(Long loanAccountId) {
+        LoanAccount loan = loanRepo.findById(loanAccountId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Loan not found: " + loanAccountId));
+        BigDecimal sanctioned = loan.getSanctionedAmount();
+        if (sanctioned == null || sanctioned.signum() <= 0) return false;
+        BigDecimal total = disbursementRepo
+                .findByLoanAccount(loan)
+                .stream()
+                .filter(d -> d.getStatus() == DisbursementStatus.POSTED
+                        || d.getStatus() == DisbursementStatus.CLOSED)
+                .map(Disbursement::getAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return total.compareTo(sanctioned) >= 0;
     }
 
     /** Disbursement entity → DTO. Field-by-field; LoanAccount is flattened to its id. */

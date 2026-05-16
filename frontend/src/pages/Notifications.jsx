@@ -32,6 +32,16 @@ const Notifications = () => {
     fetchAll();
   }, [fetchAll]);
 
+  // Re-fetch whenever the tab regains focus. The Topbar bell already polls
+  // its unread count, but this page renders the full list - without this,
+  // a customer who clicked the bell, switched tabs, then came back here
+  // would not see the latest notification until they manually reloaded.
+  useEffect(() => {
+    const onFocus = () => fetchAll();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [fetchAll]);
+
   // After any change (read / delete / clear), tell the Topbar bell badge to
   // refetch its unread count immediately instead of waiting for its 60s tick.
   const refreshBell = () =>

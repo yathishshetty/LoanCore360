@@ -1,9 +1,7 @@
 package com.loan.appraisal_service.Service;
 
-import com.loan.appraisal_service.client.NotificationClient;
 import com.loan.appraisal_service.dto.AppraisalResponse;
 import com.loan.appraisal_service.dto.InternalStatusUpdateRequest;
-import com.loan.appraisal_service.dto.NotificationRequest;
 import com.loan.appraisal_service.entity.CreditAppraisal;
 import com.loan.appraisal_service.enums.RiskLevel;
 import com.loan.appraisal_service.exception.AppraisalNotFoundException;
@@ -12,11 +10,13 @@ import com.loan.appraisal_service.repository.CreditAppraisalRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.cloud.client.loadbalancer.LoadBalancerClient;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 
@@ -27,32 +27,13 @@ public class CreditAppraisalService {
     private final CreditAppraisalRepository creditAppraisalRepository;
     private final RestClient restClient;
     private final LoadBalancerClient loadBalancerClient;
-    private final NotificationClient notificationClient;
 
     public CreditAppraisalService(CreditAppraisalRepository creditAppraisalRepository,
                                   RestClient restClient,
-                                  LoadBalancerClient loadBalancerClient,
-                                  NotificationClient notificationClient) {
+                                  LoadBalancerClient loadBalancerClient) {
         this.creditAppraisalRepository = creditAppraisalRepository;
         this.restClient = restClient;
         this.loadBalancerClient = loadBalancerClient;
-        this.notificationClient = notificationClient;
-    }
-
-    private Long fetchCustomerUserId(Long applicationId) {
-        try {
-            String baseUrl = resolveBaseUrl("loancore360-m22");
-            String bearer = currentBearerToken();
-            var spec = restClient.get()
-                    .uri(baseUrl + "/api/v1/applications/internal/"
-                            + applicationId + "/customer-user-id");
-            if (bearer != null) spec = spec.header("Authorization", bearer);
-            return spec.retrieve().body(Long.class);
-        } catch (Exception e) {
-            log.warn("Failed to fetch customer userId for application {}: {}",
-                    applicationId, e.getMessage());
-            return null;
-        }
     }
 
     private String resolveBaseUrl(String serviceId) {
@@ -107,6 +88,17 @@ public class CreditAppraisalService {
      */
     @Transactional
     public AppraisalResponse triggerAppraisal(Long applicationId, Long analystId) {
+        // Flip the application to UNDER_REVIEW via loan-app-mngmt-service.
+        // That service is the single source of truth for customer-facing
+        // status-change notifications - it will send the UNDER_REVIEW
+        // message itself (see updateApplicationStatusInternal). We must NOT
+        // send a parallel notification from here; doing so was the
+        // duplicate "branch officer" / "credit approver" bell entry that
+        // confused customers earlier.
+        //
+        // If the patch fails (loan-app-mngmt down, JWT invalid, validation
+        // refusal, etc) we surface a 502 - silently swallowing it left the
+        // approver's queue empty with no clue why.
         try {
             String baseUrl = resolveBaseUrl("loancore360-m22");
             String bearer = currentBearerToken();
@@ -118,24 +110,12 @@ public class CreditAppraisalService {
                     .toBodilessEntity();
             log.info("Application {} moved to UNDER_REVIEW", applicationId);
         } catch (Exception e) {
-            log.warn("Failed to move application {} to UNDER_REVIEW: {}",
-                    applicationId, e.getMessage());
-        }
-
-        try {
-            Long customerUserId = fetchCustomerUserId(applicationId);
-            if (customerUserId != null) {
-                notificationClient.sendNotification(new NotificationRequest(
-                        customerUserId,
-                        applicationId,
-                        "Your loan application #" + applicationId
-                                + " is now under review by the branch officer.",
-                        "APPLICATION_STATUS",
-                        "UNDER_REVIEW"
-                ));
-            }
-        } catch (Exception e) {
-            log.warn("Notification failed for UNDER_REVIEW: {}", e.getMessage());
+            log.error("Failed to move application {} to UNDER_REVIEW: {}",
+                    applicationId, e.getMessage(), e);
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Could not move application " + applicationId
+                            + " to UNDER_REVIEW (" + e.getMessage() + "). "
+                            + "Verify loan-app-mngmt-service is reachable.");
         }
 
         // No appraisal row is created here on purpose - that's the approver's job

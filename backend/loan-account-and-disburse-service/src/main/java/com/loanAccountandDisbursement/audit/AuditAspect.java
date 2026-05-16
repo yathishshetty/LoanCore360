@@ -46,8 +46,18 @@ public class AuditAspect {
 
             if (userId == null) return;
 
-            String action   = joinPoint.getSignature().getName().toUpperCase();
             String resource = request.getRequestURI();
+            String method   = request.getMethod();
+
+            // Skip internal endpoints - they're service-to-service plumbing
+            // (e.g. /loanaccount/internal/all, /loanaccount/internal/{id}),
+            // not user actions, and shouldn't pollute the audit log.
+            if (resource != null && resource.contains("/internal/")) return;
+            // Skip read-only navigation. Only mutations are auditable user
+            // actions; GETing the loan list / disbursement history is not.
+            if ("GET".equalsIgnoreCase(method)) return;
+
+            String action   = joinPoint.getSignature().getName().toUpperCase();
             String ip       = request.getRemoteAddr();
             String role     = (String) request.getAttribute("role");
 

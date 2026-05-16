@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Briefcase } from 'lucide-react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
+import { Briefcase, Search, X, CheckCircle2 } from 'lucide-react';
 import { loanAccountApi } from '../../api/loanAccountApi';
 import { applicationApi } from '../../api/applicationApi';
 import { productApi } from '../../api/productApi';
@@ -23,12 +23,15 @@ const LoanAccounts = () => {
     startDate: new Date().toISOString().split('T')[0],
   });
 
+  // ── Typeahead state for the Approved Application picker ───────────────────
+  // A native <select> over millions of approved apps is unusable. Ops needs to
+  // type a customer name (or app #) and see only matching, unbooked apps.
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const searchRef = useRef(null);
+
   const fetch = async () => {
     try {
-      // loanAccountApi.getAll() is stubbed (the backend has no list endpoint
-      // for loan accounts yet - we documented this earlier). Swallow the
-      // rejection so the rest of the page renders. The accounts table just
-      // stays empty until that backend endpoint exists.
       const [l, a] = await Promise.all([
         loanAccountApi.getAll().catch(() => []),
         // Backend expects /api/v1/applications/status/APPROVED, not ?status=Approved.
@@ -47,18 +50,150 @@ const LoanAccounts = () => {
     fetch();
   }, []);
 
+  // Applications that are APPROVED, NOT yet booked AND whose underlying
+  // customer is not BLACKLISTED / CLOSED.
+  //
+  //   - Already-booked apps would 409 on submit (backend rejects).
+  //   - BLACKLISTED customers (auto-set when one of their loans goes NPA)
+  //     would 422 on submit (loan-account-and-disburse rejects). The
+  //     picker hides them so ops never even sees the option - cleaner UX
+  //     than letting them click through to an error toast.
+  const unbookedApps = useMemo(() => {
+    const bookedIds = new Set(
+      loans.map((l) => l.applicationId).filter((id) => id != null)
+    );
+    return approvedApps.filter((a) => {
+      if (bookedIds.has(a.applicationId)) return false;
+      const cs = (a.customerStatus || 'ACTIVE').toUpperCase();
+      if (cs === 'BLACKLISTED' || cs === 'CLOSED') return false;
+      return true;
+    });
+  }, [approvedApps, loans]);
+
+  // Stat for the "X available" / "Y hidden" hint under the picker.
+  const hiddenBlacklisted = useMemo(() => {
+    const bookedIds = new Set(
+      loans.map((l) => l.applicationId).filter((id) => id != null)
+    );
+    return approvedApps.filter((a) => {
+      if (bookedIds.has(a.applicationId)) return false;
+      const cs = (a.customerStatus || 'ACTIVE').toUpperCase();
+      return cs === 'BLACKLISTED' || cs === 'CLOSED';
+    }).length;
+  }, [approvedApps, loans]);
+
+  // Case-insensitive substring match across customerName, application id,
+  // and the requested amount as typed. Cap to 50 rows in the dropdown so a
+  // huge unfiltered list never lags the modal.
+  const filteredApps = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return unbookedApps.slice(0, 50);
+    return unbookedApps
+      .filter((a) =>
+        (a.customerName || '').toLowerCase().includes(q)
+        || String(a.applicationId).includes(q)
+        || String(a.requestedAmount ?? '').includes(q))
+      .slice(0, 50);
+  }, [unbookedApps, searchQuery]);
+
+  // The application that's currently picked (drives the EMI preview etc.).
+  const selectedApp = useMemo(() => {
+    const id = parseInt(formData.applicationId);
+    if (!Number.isFinite(id)) return null;
+    return approvedApps.find((a) => a.applicationId === id) || null;
+  }, [approvedApps, formData.applicationId]);
+
   const emi = calculateEMI(
     parseFloat(formData.sanctionedAmount),
     parseFloat(formData.interestRate),
     parseInt(formData.tenureMonths)
   );
 
+  const selectApplication = async (app) => {
+    setFormData((d) => ({
+      ...d,
+      applicationId: String(app.applicationId),
+      sanctionedAmount: app.requestedAmount?.toString() || '',
+      tenureMonths: app.tenureMonths?.toString() || '',
+      // Clear the rate while we go fetch the product's active rule. We must
+      // never submit without it - the backend would persist a null rate and
+      // disbursement would NPE generating the schedule.
+      interestRate: '',
+    }));
+    setSearchQuery(
+      `#${app.applicationId} · ${app.customerName} · ${formatCurrency(app.requestedAmount)}`
+    );
+    setIsDropdownOpen(false);
+
+    if (app.productId) {
+      try {
+        const rules = await productApi.getInterestRules(app.productId);
+        const list = Array.isArray(rules) ? rules : (rules?.content || []);
+        const active = list.find((r) => !r.effectiveTo) || list[0];
+        if (active?.rate != null) {
+          setFormData((d) => ({ ...d, interestRate: String(active.rate) }));
+        } else {
+          toast.error('This loan product has no active interest rule '
+            + 'configured. Ask Admin to add an interest rule on the '
+            + 'product before creating the loan account.');
+        }
+      } catch {
+        toast.error('Could not fetch the product interest rule. Cannot '
+          + 'create a loan account without a rate.');
+      }
+    }
+  };
+
+  const clearSelection = () => {
+    setSearchQuery('');
+    setFormData((d) => ({
+      ...d,
+      applicationId: '',
+      sanctionedAmount: '',
+      tenureMonths: '',
+      interestRate: '',
+    }));
+    setIsDropdownOpen(false);
+  };
+
+  // Reset the modal whenever it closes so a fresh open starts blank.
+  useEffect(() => {
+    if (!showCreate) {
+      setSearchQuery('');
+      setIsDropdownOpen(false);
+      setFormData((d) => ({
+        ...d,
+        applicationId: '',
+        sanctionedAmount: '',
+        tenureMonths: '',
+        interestRate: '',
+      }));
+    }
+  }, [showCreate]);
+
+  // Close the typeahead dropdown when the user clicks outside the search
+  // wrapper. mousedown (not click) fires before any blur side-effects, which
+  // keeps the option-click flow working with onMouseDown.
+  useEffect(() => {
+    if (!isDropdownOpen) return undefined;
+    const handler = (e) => {
+      if (searchRef.current && !searchRef.current.contains(e.target)) {
+        setIsDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, [isDropdownOpen]);
+
   const handleCreate = async (e) => {
     e.preventDefault();
-    // Hard guard: if any of the inherited fields didn't load (e.g. the product
-    // has no active interest rule, or the rules fetch failed silently), we must
-    // NOT submit - the backend would persist a loan account with null fields,
-    // and disbursement would later NPE trying to generate the EMI schedule.
+    // Hard guards: anything missing here means the backend would persist a
+    // half-formed loan account and disbursement would later fail. Catch them
+    // here with a clear message.
+    if (!formData.applicationId) {
+      toast.error('Pick an approved application first.');
+      return;
+    }
     const rate = parseFloat(formData.interestRate);
     const amount = parseFloat(formData.sanctionedAmount);
     const tenure = parseInt(formData.tenureMonths);
@@ -186,56 +321,203 @@ const LoanAccounts = () => {
             <strong>start date</strong>; clicking Create Account books the
             loan with the approved terms.
           </div>
-          <div className="form-group">
+
+          {/* ── Typeahead picker ─────────────────────────────────────────── */}
+          <div className="form-group" ref={searchRef} style={{ position: 'relative' }}>
             <label className="form-label">Approved Application *</label>
-            <select
-              className="form-control"
-              value={formData.applicationId}
-              onChange={async (e) => {
-                const app = approvedApps.find(
-                  (a) => a.applicationId === parseInt(e.target.value)
-                );
-                // Pre-fill from the application
-                setFormData((d) => ({
-                  ...d,
-                  applicationId: e.target.value,
-                  sanctionedAmount: app?.requestedAmount?.toString() || '',
-                  tenureMonths: app?.tenureMonths?.toString() || '',
-                  interestRate: '', // clear while we fetch the real rate
-                }));
-                // Look up the product's currently-active interest rule.
-                // Operations cannot change the rate - it comes from product config.
-                if (app?.productId) {
-                  try {
-                    const rules = await productApi.getInterestRules(app.productId);
-                    const list = Array.isArray(rules) ? rules : (rules?.content || []);
-                    const active = list.find((r) => !r.effectiveTo) || list[0];
-                    if (active?.rate != null) {
-                      setFormData((d) => ({ ...d, interestRate: String(active.rate) }));
-                    } else {
-                      // Loud, visible failure - silently empty rate is exactly how
-                      // we ended up with a NULL interestRate on the loan account
-                      // and a failed schedule-generation downstream.
-                      toast.error('This loan product has no active interest '
-                        + 'rule configured. Ask Admin to add an interest rule '
-                        + 'on the product before creating the loan account.');
-                    }
-                  } catch {
-                    toast.error('Could not fetch the product interest rule. '
-                      + 'Cannot create a loan account without a rate.');
-                  }
+            <div style={{ position: 'relative' }}>
+              <Search
+                size={16}
+                strokeWidth={1.8}
+                style={{
+                  position: 'absolute',
+                  left: 12,
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  color: '#94a3b8',
+                  pointerEvents: 'none',
+                }}
+              />
+              <input
+                type="text"
+                className="form-control"
+                placeholder={
+                  unbookedApps.length === 0
+                    ? 'No approved applications are waiting to be booked.'
+                    : `Type customer name or application # (${unbookedApps.length} available)`
                 }
-              }}
-              required
-            >
-              <option value="">Select application</option>
-              {approvedApps.map((a) => (
-                <option key={a.applicationId} value={a.applicationId}>
-                  #{a.applicationId} - {a.customerName} - {formatCurrency(a.requestedAmount)}
-                </option>
-              ))}
-            </select>
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setIsDropdownOpen(true);
+                  // The user is editing freely; any previously-selected app
+                  // is no longer valid until they pick again from the list.
+                  if (formData.applicationId) {
+                    setFormData((d) => ({
+                      ...d,
+                      applicationId: '',
+                      sanctionedAmount: '',
+                      tenureMonths: '',
+                      interestRate: '',
+                    }));
+                  }
+                }}
+                onFocus={() => setIsDropdownOpen(true)}
+                disabled={unbookedApps.length === 0}
+                style={{
+                  paddingLeft: 36,
+                  paddingRight: formData.applicationId ? 36 : 12,
+                  background: unbookedApps.length === 0 ? '#f3f4f6' : 'white',
+                }}
+                autoComplete="off"
+              />
+              {formData.applicationId && (
+                <button
+                  type="button"
+                  onClick={clearSelection}
+                  title="Clear selection"
+                  style={{
+                    position: 'absolute',
+                    right: 6,
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    background: 'transparent',
+                    border: 'none',
+                    cursor: 'pointer',
+                    padding: 4,
+                    color: '#64748b',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                  }}
+                >
+                  <X size={16} strokeWidth={2} />
+                </button>
+              )}
+            </div>
+
+            {isDropdownOpen && unbookedApps.length > 0 && (
+              <div
+                style={{
+                  position: 'absolute',
+                  top: '100%',
+                  left: 0,
+                  right: 0,
+                  maxHeight: 280,
+                  overflowY: 'auto',
+                  background: 'white',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: 6,
+                  marginTop: 4,
+                  boxShadow: '0 4px 12px rgba(15, 23, 42, 0.08)',
+                  zIndex: 20,
+                }}
+              >
+                {filteredApps.length === 0 ? (
+                  <div style={{ padding: 12, color: '#94a3b8', fontSize: 13 }}>
+                    No application matches "{searchQuery}".
+                  </div>
+                ) : (
+                  filteredApps.map((app) => (
+                    <div
+                      key={app.applicationId}
+                      // onMouseDown fires BEFORE input blur, so the click
+                      // registers before the dropdown closes.
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        selectApplication(app);
+                      }}
+                      style={{
+                        padding: '10px 12px',
+                        cursor: 'pointer',
+                        borderBottom: '1px solid #f1f5f9',
+                        fontSize: 13,
+                      }}
+                      onMouseEnter={(e) => {
+                        e.currentTarget.style.background = '#f1f5f9';
+                      }}
+                      onMouseLeave={(e) => {
+                        e.currentTarget.style.background = 'transparent';
+                      }}
+                    >
+                      <div>
+                        <strong>#{app.applicationId}</strong>
+                        {' · '}
+                        <span>{app.customerName || 'Unknown customer'}</span>
+                      </div>
+                      <div style={{ color: '#64748b', fontSize: 12, marginTop: 2 }}>
+                        {formatCurrency(app.requestedAmount)}
+                        {' · '}
+                        {app.tenureMonths} months
+                        {app.productName ? ` · ${app.productName}` : ''}
+                      </div>
+                    </div>
+                  ))
+                )}
+                {unbookedApps.length > filteredApps.length && (
+                  <div
+                    style={{
+                      padding: '8px 12px',
+                      color: '#94a3b8',
+                      fontSize: 11,
+                      borderTop: '1px solid #f1f5f9',
+                      background: '#fafafa',
+                    }}
+                  >
+                    Showing {filteredApps.length} of {unbookedApps.length} matches.
+                    Refine your search to narrow further.
+                  </div>
+                )}
+              </div>
+            )}
+
+            <small className="text-muted" style={{ fontSize: 12, display: 'block', marginTop: 4 }}>
+              {unbookedApps.length === 0 ? (
+                <>
+                  No approved applications are eligible to be booked right now.
+                  Either every one has already been booked, or the remaining
+                  customers are BLACKLISTED / CLOSED.
+                </>
+              ) : (
+                <>
+                  Only approved applications whose customer is not blacklisted
+                  and that haven&apos;t been booked yet are shown.{' '}
+                  <strong>{unbookedApps.length}</strong> available
+                  {hiddenBlacklisted > 0 && (
+                    <>
+                      {' '}· {hiddenBlacklisted} hidden (customer BLACKLISTED
+                      from an NPA exposure)
+                    </>
+                  )}
+                  .
+                </>
+              )}
+            </small>
+
+            {selectedApp && (
+              <div
+                style={{
+                  background: '#f0fdf4',
+                  border: '1px solid #86efac',
+                  padding: 10,
+                  borderRadius: 6,
+                  marginTop: 8,
+                  fontSize: 13,
+                  color: '#166534',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                }}
+              >
+                <CheckCircle2 size={16} strokeWidth={2} />
+                Selected: <strong>{selectedApp.customerName}</strong>
+                {' · '}
+                {formatCurrency(selectedApp.requestedAmount)}
+                {' · '}
+                {selectedApp.tenureMonths} months
+              </div>
+            )}
           </div>
+
           <div className="form-row">
             <div className="form-group">
               <label className="form-label">Sanctioned Amount</label>
@@ -303,7 +585,13 @@ const LoanAccounts = () => {
               <strong>Computed EMI: {formatCurrency(emi)} / month</strong>
             </div>
           )}
-          <button type="submit" className="btn btn-primary">Create Account</button>
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={!formData.applicationId}
+          >
+            Create Account
+          </button>
         </form>
       </Modal>
     </div>

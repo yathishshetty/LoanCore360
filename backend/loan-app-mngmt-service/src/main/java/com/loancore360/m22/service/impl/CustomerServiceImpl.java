@@ -98,6 +98,9 @@ public class CustomerServiceImpl implements CustomerService {
                         app.getCustomer().getCustomerId(),
                         app.getCustomer().getName(),
                         app.getCustomer().getContactInfo(),
+                        app.getCustomer().getCustomerStatus() != null
+                                ? app.getCustomer().getCustomerStatus().name()
+                                : null,
                         app.getProductId(),
                         app.getRequestedAmount(),
                         app.getTenureMonths(),
@@ -257,6 +260,9 @@ public class CustomerServiceImpl implements CustomerService {
                         app.getCustomer().getCustomerId(),
                         app.getCustomer().getName(),
                         app.getCustomer().getContactInfo(),
+                        app.getCustomer().getCustomerStatus() != null
+                                ? app.getCustomer().getCustomerStatus().name()
+                                : null,
                         app.getProductId(),
                         app.getRequestedAmount(),
                         app.getTenureMonths(),

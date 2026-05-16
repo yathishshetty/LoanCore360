@@ -33,4 +33,10 @@ public interface LoanAccountClient {
     // role grant needed since this Feign call propagates the inbound JWT.
     @GetMapping("/loanaccount/internal/by-customer/{customerId}")
     List<LoanAccountInfo> getLoansByCustomerInternal(@PathVariable Long customerId);
+
+    // End-of-day sweep: every loan in the system. The delinquency service
+    // walks this list, recomputes DPD against each loan's schedule, and
+    // flips NPAs / propagates to siblings where appropriate.
+    @GetMapping("/loanaccount/internal/all")
+    List<LoanAccountInfo> getAllLoansInternal();
 }

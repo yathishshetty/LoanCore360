@@ -37,8 +37,17 @@ public class AuditAspect {
 
             if (userId == null) return;
 
-            String action   = joinPoint.getSignature().getName().toUpperCase();
             String resource = request.getRequestURI();
+            String method   = request.getMethod();
+
+            // Skip internal endpoints - service-to-service plumbing.
+            if (resource != null && resource.contains("/internal/")) return;
+            // Skip read-only navigation - GETing an analytics KPI / a
+            // report is not a user action. Generating + saving a report
+            // (POST) is.
+            if ("GET".equalsIgnoreCase(method)) return;
+
+            String action   = joinPoint.getSignature().getName().toUpperCase();
             String ip       = request.getRemoteAddr();
             String role     = (String) request.getAttribute("role");
 

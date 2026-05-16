@@ -24,4 +24,11 @@ public interface LoanAccountClient {
     @PostMapping("/disbursement/internal/{loanAccountId}/close")
     void closeDisbursement(@PathVariable Long loanAccountId);
 
+    // True iff the total POSTED disbursement amount equals the sanctioned
+    // amount. Used by reconcileSchedule to decide whether a fully-paid
+    // schedule should auto-close the loan, OR if more tranches are still
+    // expected (in which case the loan stays ACTIVE waiting for the next
+    // disbursement to extend the schedule).
+    @GetMapping("/disbursement/internal/{loanAccountId}/fully-disbursed")
+    Boolean isFullyDisbursed(@PathVariable Long loanAccountId);
 }

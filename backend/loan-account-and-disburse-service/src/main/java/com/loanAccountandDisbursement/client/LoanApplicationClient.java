@@ -32,4 +32,12 @@ public interface LoanApplicationClient {
      */
     @GetMapping("/api/v1/applications/customer/{customerId}")
     LoanAppListApiResponse getApplicationsByCustomer(@PathVariable Long customerId);
+
+    // Cheap status probe used before booking a loan account. Returns one of
+    // "ACTIVE" / "BLACKLISTED" / "CLOSED". A BLACKLISTED customer
+    // (typically post-NPA) cannot have new loan accounts created even from
+    // previously-approved applications - createLoanAccount throws 422 if
+    // the status comes back BLACKLISTED.
+    @GetMapping("/api/v1/customers/internal/{id}/status")
+    String getCustomerStatus(@PathVariable("id") Long customerId);
 }

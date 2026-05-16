@@ -30,4 +30,11 @@ public interface LoanApplicationClient {
 
     @GetMapping("/api/v1/applications/internal/{id}/customer-id")
     ResponseEntity<Long> getCustomerId(@PathVariable("id") Long applicationId);
+
+    // Flip a customer to a new status (typically BLACKLISTED during NPA
+    // propagation). The internal endpoint is authenticated() only, so this
+    // works under any service-to-service JWT - no human role gating.
+    @org.springframework.web.bind.annotation.PostMapping("/api/v1/customers/internal/{id}/status")
+    void setCustomerStatus(@PathVariable("id") Long customerId,
+                           @org.springframework.web.bind.annotation.RequestParam("status") String status);
 }

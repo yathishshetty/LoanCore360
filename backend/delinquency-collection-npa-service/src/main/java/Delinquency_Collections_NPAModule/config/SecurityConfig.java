@@ -38,6 +38,19 @@ public class SecurityConfig {
                                 "/api/collections/resolve/**")
                         .hasAnyRole("COLLECTIONS", "ADMIN")
 
+                        // ── End-of-day sweep + single-loan DPD refresh ────
+                        // Operations triggers these from its sweep button
+                        // (right after marking installments overdue), so we
+                        // grant OPERATIONS in addition to COLLECTIONS + ADMIN.
+                        // Notify-customer stays COLLECTIONS-only via the
+                        // generic matcher below; ops doesn't write outreach.
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/collections/sync-all")
+                        .hasAnyRole("COLLECTIONS", "ADMIN", "OPERATIONS")
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/collections/sync-status/**")
+                        .hasAnyRole("COLLECTIONS", "ADMIN", "OPERATIONS")
+
                         // ── Collections - COLLECTIONS owns this module ─────
                         .requestMatchers(
                                 "/api/collections/**").hasAnyRole("COLLECTIONS", "ADMIN")

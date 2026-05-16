@@ -107,71 +107,120 @@ public class RepaymentService {
     }
 
     /**
-     * Reconcile repayment schedule and trigger downstream lifecycle effects.
+     * Reconcile the schedule using cumulative-paid vs cumulative-due, and
+     * trigger auto-close only when the loan is BOTH fully disbursed AND fully
+     * repaid.
+     *
+     * The old logic compared each single repayment against the next
+     * installment's totalDue. That broke whenever the customer split an EMI
+     * across components (e.g. 8610 PRINCIPAL + 5 INTEREST). Neither payment
+     * individually exceeded 8615, so the installment was never marked PAID
+     * even though the bank had collected the full EMI. Now we sum every
+     * SUCCESS repayment for the loan and walk the schedule installment by
+     * installment, marking each PAID once the cumulative-paid covers the
+     * cumulative-due through that installment.
+     *
+     * Auto-close gating: a fully-paid schedule does NOT close the loan if
+     * the loan has more tranches still to be disbursed. The schedule is
+     * generated against cumulative-disbursed-so-far (see
+     * DisbursementServiceImpl); if the customer pays off that partial
+     * schedule, the loan stays ACTIVE waiting for the next disbursement,
+     * which extends the schedule again. Only when sanctioned == fully
+     * disbursed AND schedule fully PAID does the loan close.
      */
-    private void reconcileSchedule(Long loanAccountId, BigDecimal paidAmount) {
+    private void reconcileSchedule(Long loanAccountId, BigDecimal newPaymentAmount) {
+        BigDecimal totalPaid = repaymentRepository
+                .sumSuccessfulRepaymentsByLoan(loanAccountId);
+        if (totalPaid == null) totalPaid = BigDecimal.ZERO;
 
-        List<RepaymentSchedule> unpaid = scheduleRepository
+        List<RepaymentSchedule> ordered = scheduleRepository
                 .findByLoanAccountIdOrderByInstallmentNo(loanAccountId)
                 .stream()
-                .filter(s -> s.getStatus() == ScheduleStatus.DUE
-                        || s.getStatus() == ScheduleStatus.OVERDUE)
                 .sorted(Comparator.comparing(RepaymentSchedule::getInstallmentNo))
                 .toList();
 
-        for (RepaymentSchedule schedule : unpaid) {
-            if (paidAmount.compareTo(schedule.getTotalDue()) >= 0) {
-                schedule.setStatus(ScheduleStatus.PAID);
-                scheduleRepository.save(schedule);
-                paidAmount = paidAmount.subtract(schedule.getTotalDue());
+        BigDecimal cumulativeDue = BigDecimal.ZERO;
+        for (RepaymentSchedule s : ordered) {
+            cumulativeDue = cumulativeDue.add(s.getTotalDue());
+            if (s.getStatus() == ScheduleStatus.PAID) {
+                continue;
+            }
+            if (totalPaid.compareTo(cumulativeDue) >= 0) {
+                s.setStatus(ScheduleStatus.PAID);
+                scheduleRepository.save(s);
+                log.info("Installment {} of loanAccountId={} marked PAID "
+                        + "(cumulativePaid={} >= cumulativeDue={})",
+                        s.getInstallmentNo(), loanAccountId,
+                        totalPaid, cumulativeDue);
             } else {
+                // Once we hit an installment the cumulative-paid can't yet
+                // cover, every later installment is also unreachable - stop.
                 break;
             }
         }
 
-        long remainingUnpaid = scheduleRepository
+        boolean scheduleFullyPaid = scheduleRepository
                 .findByLoanAccountIdOrderByInstallmentNo(loanAccountId)
                 .stream()
-                .filter(s -> s.getStatus() == ScheduleStatus.DUE
-                        || s.getStatus() == ScheduleStatus.OVERDUE)
-                .count();
+                .allMatch(s -> s.getStatus() == ScheduleStatus.PAID);
 
-        // Loan fully repaid → close disbursement FIRST, then close loan
-        if (remainingUnpaid == 0) {
+        if (!scheduleFullyPaid) {
+            return;
+        }
+
+        // Schedule has nothing left to chase. But before closing the loan,
+        // confirm there are no more disbursement tranches expected. If the
+        // loan is only partially disbursed and customer paid off the partial
+        // schedule, leave the loan ACTIVE - the next tranche will regenerate
+        // the schedule with more installments.
+        boolean fullyDisbursed;
+        try {
+            fullyDisbursed = loanAccountClient.isFullyDisbursed(loanAccountId);
+        } catch (Exception e) {
+            log.warn("Could not determine disbursement completeness for "
+                    + "loanAccountId={} - leaving loan ACTIVE to be safe. {}",
+                    loanAccountId, e.getMessage());
+            return;
+        }
+        if (!fullyDisbursed) {
+            log.info("Loan {} schedule fully paid but more disbursement "
+                    + "tranches expected - loan stays ACTIVE.", loanAccountId);
+            return;
+        }
+
+        try {
+            // STEP 1: close every still-POSTED Disbursement for this loan
+            //         (operationally signals "tranche phase complete").
             try {
-
-                // STEP 1: Close disbursement (THIS was your missing root cause)
-                try {
-                    loanAccountClient.closeDisbursement(loanAccountId);
-                    log.info("Disbursement closed for loan {}", loanAccountId);
-                } catch (Exception e) {
-                    throw new RuntimeException("Disbursement closure FAILED", e); // ✅ DO NOT SWALLOW
-                }
-
-                // STEP 2: Close loan account
-                loanAccountClient.updateLoanStatus(
-                        loanAccountId,
-                        new LoanStatusUpdateRequest("CLOSED")
-                );
-
-                // STEP 3: Notify
-                notificationClient.sendNotification(
-                        new NotificationRequest(
-                                null,
-                                null,
-                                "Your loan has been fully repaid and is now closed.",
-                                "EMI",
-                                "APPROVED"
-                        )
-                );
-
-                log.info("Loan {} fully repaid → disbursement closed → loan closed",
-                        loanAccountId);
-
+                loanAccountClient.closeDisbursement(loanAccountId);
+                log.info("Disbursement closed for loan {}", loanAccountId);
             } catch (Exception e) {
-                log.error("Failed to complete repayment closure for loan {} - {}",
-                        loanAccountId, e.getMessage());
+                throw new RuntimeException("Disbursement closure FAILED", e);
             }
+
+            // STEP 2: close the loan account itself.
+            loanAccountClient.updateLoanStatus(
+                    loanAccountId,
+                    new LoanStatusUpdateRequest("CLOSED")
+            );
+
+            // STEP 3: notify the customer.
+            notificationClient.sendNotification(
+                    new NotificationRequest(
+                            null,
+                            null,
+                            "Your loan has been fully repaid and is now closed.",
+                            "EMI",
+                            "CLOSED"
+                    )
+            );
+
+            log.info("Loan {} fully disbursed + fully repaid - closed.",
+                    loanAccountId);
+
+        } catch (Exception e) {
+            log.error("Failed to complete repayment closure for loan {} - {}",
+                    loanAccountId, e.getMessage());
         }
     }
 

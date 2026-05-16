@@ -41,6 +41,16 @@ public class SecurityConfig {
                         // ── Actuator ──────────────────────────────────────
                         .requestMatchers("/actuator/**").permitAll()
                         .requestMatchers("/api/v1/applications/internal/**").authenticated()
+                        // Internal customer endpoints (service-to-service):
+                        //   GET  /api/v1/customers/internal/{id}/status
+                        //   POST /api/v1/customers/internal/{id}/status?status=...
+                        // Used by loan-account-and-disburse-service to gate
+                        // loan-account creation on customer BLACKLISTED, and
+                        // by delinquency-collection-npa-service to flip a
+                        // customer to BLACKLISTED during NPA propagation.
+                        // No role check - just an authenticated Feign caller -
+                        // same pattern as /applications/internal/**.
+                        .requestMatchers("/api/v1/customers/internal/**").authenticated()
                         // ── Customers ─────────────────────────────────────
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/customers/**").hasAnyRole("BRANCH_OFFICER", "ADMIN", "CUSTOMER")

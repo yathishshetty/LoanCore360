@@ -1,6 +1,5 @@
 package com.Loan360.Notification.entity;
 
-import com.Loan360.Notification.enums.ApplicationStatus;
 import com.Loan360.Notification.enums.NotificationCategory;
 import jakarta.persistence.*;
 import lombok.Getter;
@@ -25,10 +24,12 @@ public class Notification {
     @Enumerated(EnumType.STRING)
     private NotificationCategory category;
 
-    @Enumerated(EnumType.STRING)
-    private ApplicationStatus status;
+    // Stored as VARCHAR. Holds whatever status tag the upstream caller
+    // passed - loan-application lifecycle (APPROVED/REJECTED/DRAFT/...) or
+    // loan-servicing tag (OVERDUE/NPA/...). String, not enum, so we don't
+    // 400 on new tags.
+    private String status;
 
     private boolean readStatus = false;
     private LocalDateTime createdAt = LocalDateTime.now();
 }
-

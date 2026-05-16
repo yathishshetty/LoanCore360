@@ -1,6 +1,7 @@
 package com.loancore360.m22.service.impl;
 
 import com.loancore360.m22.client.AppraisalServiceClient;
+import com.loancore360.m22.client.LoanAccountClient;
 import com.loancore360.m22.client.NotificationClient;
 import com.loancore360.m22.client.ProductServiceClient;
 import com.loancore360.m22.constant.*;
@@ -43,6 +44,7 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
     private final LoanDocumentRepository documentRepository;
     private final AppraisalServiceClient appraisalServiceClient;
     private final NotificationClient notificationClient;
+    private final LoanAccountClient loanAccountClient;
 
     @Override
     @Transactional
@@ -74,6 +76,45 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
         }
         if (customer.getCustomerStatus() == CustomerStatus.CLOSED) {
             throw new BusinessException("Closed customer account cannot apply for loans");
+        }
+
+        // ── Defense in depth: live loan-portfolio check ──────────────────────
+        //
+        // The BLACKLIST flag above is set asynchronously by the NPA cascade
+        // (CollectionsService.propagateNpaAcrossCustomerLoans + the
+        // BLACKLIST-reconciliation pass inside getAllOverdue). For demo data
+        // that went NPA before that propagation code existed, the flag stays
+        // ACTIVE and customers can keep drafting new applications - that's
+        // exactly the bug we hit.
+        //
+        // To make this gate bulletproof we also hop to loan-account-and-
+        // disburse-service and ask "does this customer have any NPA loan?".
+        // The loan-account table is the source of truth for NPA - if it says
+        // yes, we block AND self-heal the local BLACKLIST flag so every other
+        // gate (the picker filter, the customer-dashboard banner, the
+        // createLoanAccount fast path) catches up immediately on the next
+        // read. A transient Feign failure logs a warning and lets the
+        // application proceed - prefer false negatives (rare race) over
+        // locking the customer out during an outage.
+        try {
+            Boolean hasNpa = loanAccountClient.customerHasNpa(customer.getCustomerId());
+            if (Boolean.TRUE.equals(hasNpa)) {
+                customer.setCustomerStatus(CustomerStatus.BLACKLISTED);
+                customerRepository.save(customer);
+                log.info("Auto-BLACKLISTED customer {} during createApplication "
+                        + "(live portfolio reports an NPA exposure).",
+                        customer.getCustomerId());
+                throw new BusinessException(
+                        "Customer has at least one NPA loan and cannot apply "
+                                + "for new loans. Resolve the existing NPA "
+                                + "exposure before re-attempting.");
+            }
+        } catch (BusinessException be) {
+            throw be;
+        } catch (Exception e) {
+            log.warn("Could not verify NPA portfolio for customerId={} - "
+                    + "letting application proceed. {}",
+                    customer.getCustomerId(), e.getMessage());
         }
 
         // ── Product validation ─────────────────────────────────────────────────
@@ -569,6 +610,9 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
                 app.getCustomer().getCustomerId(),
                 app.getCustomer().getName(),
                 app.getCustomer().getContactInfo(),
+                app.getCustomer().getCustomerStatus() != null
+                        ? app.getCustomer().getCustomerStatus().name()
+                        : null,
                 app.getProductId(),
                 app.getRequestedAmount(),
                 app.getTenureMonths(),

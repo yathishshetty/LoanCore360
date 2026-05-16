@@ -33,11 +33,20 @@ public class AuditAspect {
         if (userId == null) return;
 
         String resource = request.getRequestURI();
+        String method   = request.getMethod();
 
         // Skip self-logging and endpoints that perform their own manual audit
         if (resource.equals("/audit/log")) return;
         if (resource.equals("/auth/logout")) return;
         if (resource.equals("/auth/login")) return;
+
+        // Skip internal endpoints - service-to-service plumbing.
+        if (resource.contains("/internal/")) return;
+        // Skip read-only navigation. Audit-log reads, user-list reads etc.
+        // are GETs - not auditable user actions. User/role mutations
+        // (POST/PUT/PATCH/DELETE) and the manual auth events above still
+        // get recorded.
+        if ("GET".equalsIgnoreCase(method)) return;
 
         String action = joinPoint.getSignature().getName().toUpperCase();
 
