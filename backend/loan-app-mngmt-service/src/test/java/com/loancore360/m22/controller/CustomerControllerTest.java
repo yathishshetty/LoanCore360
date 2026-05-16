@@ -50,12 +50,12 @@ class CustomerControllerTest {
     @BeforeEach
     void setUp() {
         sampleResponse = new CustomerResponse(
-                1L, "Akash Raj", LocalDate.of(1990, 5, 15),
+                1L, null, "Akash Raj", LocalDate.of(1990, 5, 15),
                 "akash@email.com", "VERIFIED", "RETAIL", "ACTIVE", 0L
         );
         sampleRequest = new CustomerRequest(
                 "Akash Raj", LocalDate.of(1990, 5, 15),
-                "akash@email.com", KYCStatus.VERIFIED, CustomerSegment.RETAIL
+                "akash@email.com", KYCStatus.VERIFIED, CustomerSegment.RETAIL, null
         );
     }
 
@@ -85,7 +85,7 @@ class CustomerControllerTest {
         void blankName_returns400() throws Exception {
             CustomerRequest badRequest = new CustomerRequest(
                     "", LocalDate.of(1990, 5, 15),
-                    "akash@email.com", KYCStatus.VERIFIED, CustomerSegment.RETAIL
+                    "akash@email.com", KYCStatus.VERIFIED, CustomerSegment.RETAIL, null
             );
 
             mockMvc.perform(post("/api/v1/customers")

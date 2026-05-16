@@ -57,4 +57,9 @@ src/main/resources/application.properties
 **/${project.build.directory}
 uploads/
 
-.claude/
+**/.mvn
+**/mvnw
+**/mvnw.cmd
+**/logs
+**/spring-petclinic
+*.ps1

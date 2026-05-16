@@ -62,7 +62,8 @@ class CustomerServiceImplTest {
                 LocalDate.of(1990, 5, 15),
                 "akash@email.com",
                 KYCStatus.VERIFIED,
-                CustomerSegment.RETAIL
+                CustomerSegment.RETAIL,
+                null
         );
     }
 
@@ -249,7 +250,7 @@ class CustomerServiceImplTest {
         void success() {
             CustomerRequest updateReq = new CustomerRequest(
                     "Akash Kumar", LocalDate.of(1990, 5, 15),
-                    "akash@email.com", KYCStatus.VERIFIED, CustomerSegment.CORPORATE);
+                    "akash@email.com", KYCStatus.VERIFIED, CustomerSegment.CORPORATE, null);
 
             when(customerRepository.findById(1L)).thenReturn(Optional.of(sampleCustomer));
             when(customerRepository.save(any(Customer.class))).thenReturn(sampleCustomer);
@@ -267,7 +268,7 @@ class CustomerServiceImplTest {
         void contactTaken_throwsException() {
             CustomerRequest updateReq = new CustomerRequest(
                     "Akash Kumar", LocalDate.of(1990, 5, 15),
-                    "other@email.com", KYCStatus.VERIFIED, CustomerSegment.RETAIL);
+                    "other@email.com", KYCStatus.VERIFIED, CustomerSegment.RETAIL, null);
 
             when(customerRepository.findById(1L)).thenReturn(Optional.of(sampleCustomer));
             when(customerRepository.existsByContactInfo("other@email.com")).thenReturn(true);
