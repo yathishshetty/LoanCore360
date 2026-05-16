@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Briefcase } from 'lucide-react';
+import { Briefcase, AlertTriangle } from 'lucide-react';
 import { loanAccountApi } from '../../api/loanAccountApi';
-import { repaymentApi } from '../../api/repaymentApi';
+import { repaymentApi, scheduleApi } from '../../api/repaymentApi';
 import Loader from '../../components/common/Loader';
 import Badge from '../../components/common/Badge';
 import EmptyState from '../../components/common/EmptyState';
@@ -22,19 +22,48 @@ const OpsRepayments = () => {
     component: 'PRINCIPAL',
   });
 
+  const fetchLoans = async () => {
+    try {
+      // Backend LoanStatus enum is uppercase (ACTIVE/CLOSED/NPA). Passing
+      // 'Active' returned nothing because Hibernate compares enum names
+      // exactly. This is why the page was sometimes blank for ops users.
+      const data = await loanAccountApi.getAll({ status: 'ACTIVE' });
+      setLoans(data || []);
+    } catch {
+      // handled
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    const fetch = async () => {
-      try {
-        const data = await loanAccountApi.getAll({ status: 'Active' });
-        setLoans(data || []);
-      } catch {
-        // handled
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetch();
+    fetchLoans();
   }, []);
+
+  // End-of-day sweep: any DUE installment whose dueDate is in the past flips
+  // to OVERDUE. Without this, the Collections dashboard misses defaulted
+  // EMIs until someone manually pokes each loan via sync-status. This is
+  // also what we run while testing collections after backdating schedule
+  // dates with SQL.
+  const handleMarkOverdue = async () => {
+    if (!window.confirm(
+      'Sweep every DUE installment past its due date and flip it to OVERDUE? '
+      + 'Run this at end-of-day so Collections sees the right picture tomorrow.'
+    )) {
+      return;
+    }
+    try {
+      await scheduleApi.markOverdue();
+      toast.success('Overdue installments swept. Collections dashboard will reflect this on next refresh.');
+      // Reload details for the currently-selected loan, if any, so the
+      // operator sees the new OVERDUE rows immediately.
+      if (selected) {
+        loadDetails(selected);
+      }
+    } catch {
+      // handled by axios interceptor
+    }
+  };
 
   const loadDetails = async (loan) => {
     setSelected(loan);
@@ -74,7 +103,23 @@ const OpsRepayments = () => {
   return (
     <div>
       <div className="page-header">
-        <h1 className="page-title">Repayments & Schedule</h1>
+        <div>
+          <h1 className="page-title">Repayments & Schedule</h1>
+          <p className="page-subtitle">
+            Record an EMI repayment against any active loan, or run the
+            end-of-day sweep to flag installments that have crossed their
+            due date.
+          </p>
+        </div>
+        <button
+          className="btn btn-outline"
+          onClick={handleMarkOverdue}
+          title="Flip every DUE installment whose due date has passed to OVERDUE"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+        >
+          <AlertTriangle size={16} strokeWidth={1.8} />
+          Mark Overdue (Sweep)
+        </button>
       </div>
 
       <div className="card">

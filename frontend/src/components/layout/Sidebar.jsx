@@ -22,6 +22,7 @@ import {
   UserCog,
   Search,
   Lock,
+  BookOpen,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ROLES } from '../../utils/constants';
@@ -57,6 +58,7 @@ const MENU_BY_ROLE = {
     { path: '/operations/disbursements', label: 'Disbursements', icon: I(Send) },
     { path: '/operations/repayments', label: 'Repayments', icon: I(CreditCard) },
     { path: '/operations/accruals', label: 'Interest Accrual', icon: I(TrendingUp) },
+    { path: '/operations/ledger', label: 'GL Ledger', icon: I(BookOpen) },
   ],
   [ROLES.COLLECTIONS]: [
     { path: '/collections/dashboard', label: 'Dashboard', icon: I(LayoutDashboard) },
@@ -70,6 +72,7 @@ const MENU_BY_ROLE = {
     { path: '/admin/interest-rules', label: 'Interest Rules', icon: I(TrendingUp) },
     { path: '/admin/charges', label: 'Charges', icon: I(Receipt) },
     { path: '/admin/users', label: 'Users & Roles', icon: I(UserCog) },
+    { path: '/admin/ledger', label: 'GL Ledger', icon: I(BookOpen) },
     { path: '/admin/reports', label: 'Reports', icon: I(BarChart3) },
     { path: '/admin/audit-logs', label: 'Audit Logs', icon: I(Search) },
   ],

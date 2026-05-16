@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Receipt } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { Receipt, Trash2 } from 'lucide-react';
 import { productApi } from '../../api/productApi';
 import Loader from '../../components/common/Loader';
 import EmptyState from '../../components/common/EmptyState';
@@ -8,11 +9,17 @@ import { formatCurrency } from '../../utils/helpers';
 import { toast } from 'react-toastify';
 
 const Charges = () => {
+  // Same pattern as InterestRules: the Admin Products page links here with
+  // ?productId=N, so respect it on mount and skip the dropdown dance.
+  const [searchParams] = useSearchParams();
+  const initialProductId = searchParams.get('productId') || '';
+
   const [products, setProducts] = useState([]);
-  const [selectedProduct, setSelectedProduct] = useState('');
+  const [selectedProduct, setSelectedProduct] = useState(initialProductId);
   const [charges, setCharges] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   // ChargeMode wire values are uppercase (FLAT / PERCENT) - see
   // utils/constants.js note and ChargeMode enum @JsonProperty annotations.
   const [formData, setFormData] = useState({
@@ -26,6 +33,9 @@ const Charges = () => {
       try {
         const data = await productApi.getAll();
         setProducts(Array.isArray(data) ? data : (data?.content || []));
+        if (initialProductId) {
+          await loadChargesFor(initialProductId);
+        }
       } catch {
         // handled
       } finally {
@@ -33,14 +43,23 @@ const Charges = () => {
       }
     };
     fetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const loadCharges = async (productId) => {
-    setSelectedProduct(productId);
+  const loadChargesFor = async (productId) => {
     try {
       const data = await productApi.getChargeRules(productId);
       setCharges(Array.isArray(data) ? data : (data?.content || []));
     } catch {
+      setCharges([]);
+    }
+  };
+
+  const handleProductChange = async (productId) => {
+    setSelectedProduct(productId);
+    if (productId) {
+      await loadChargesFor(productId);
+    } else {
       setCharges([]);
     }
   };
@@ -55,7 +74,19 @@ const Charges = () => {
       toast.success('Charge added');
       setShowModal(false);
       setFormData({ chargeType: 'Processing', amount: '', mode: 'FLAT' });
-      loadCharges(selectedProduct);
+      loadChargesFor(selectedProduct);
+    } catch {
+      // handled
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      await productApi.deleteChargeRule(selectedProduct, deleteTarget.chargeId);
+      toast.success(`Charge #${deleteTarget.chargeId} deleted`);
+      setDeleteTarget(null);
+      loadChargesFor(selectedProduct);
     } catch {
       // handled
     }
@@ -75,7 +106,7 @@ const Charges = () => {
           <select
             className="form-control"
             value={selectedProduct}
-            onChange={(e) => loadCharges(e.target.value)}
+            onChange={(e) => handleProductChange(e.target.value)}
           >
             <option value="">Select a product</option>
             {products.map((p) => (
@@ -106,6 +137,7 @@ const Charges = () => {
                     <th>Type</th>
                     <th>Amount/Rate</th>
                     <th>Mode</th>
+                    <th style={{ width: 90 }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -119,6 +151,17 @@ const Charges = () => {
                           : formatCurrency(c.amount)}
                       </td>
                       <td>{c.mode}</td>
+                      <td>
+                        <button
+                          className="btn btn-danger btn-sm"
+                          title="Delete charge"
+                          onClick={() => setDeleteTarget(c)}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                        >
+                          <Trash2 size={14} strokeWidth={1.8} />
+                          Delete
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -168,6 +211,39 @@ const Charges = () => {
           </div>
           <button type="submit" className="btn btn-primary">Add Charge</button>
         </form>
+      </Modal>
+
+      <Modal
+        isOpen={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        title="Delete charge?"
+      >
+        {deleteTarget && (
+          <div>
+            <p style={{ marginBottom: 16 }}>
+              Permanently delete charge <strong>#{deleteTarget.chargeId}</strong>
+              {' '}({deleteTarget.chargeType}, {deleteTarget.mode === 'PERCENT'
+                ? `${deleteTarget.amount}%`
+                : formatCurrency(deleteTarget.amount)})? This cannot be undone.
+            </p>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <button
+                className="btn btn-outline"
+                onClick={() => setDeleteTarget(null)}
+              >
+                Cancel
+              </button>
+              <button
+                className="btn btn-danger"
+                onClick={handleDelete}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <Trash2 size={16} strokeWidth={1.8} />
+                Delete
+              </button>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

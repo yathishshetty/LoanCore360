@@ -61,6 +61,11 @@ import Users from './pages/admin/Users';
 import Reports from './pages/admin/Reports';
 import AuditLogs from './pages/admin/AuditLogs';
 
+// Shared - GL ledger browser is read-only and used by both Operations and
+// Admin. Backend already permits GET for both roles; this page surfaces
+// the existing ledgerApi wrappers that were previously orphaned.
+import LedgerBrowser from './pages/common/LedgerBrowser';
+
 const HomeRedirect = () => {
   const { user, isAuthenticated, loading } = useAuth();
 
@@ -187,6 +192,7 @@ const App = () => {
                 <Route path="disbursements" element={<Disbursements />} />
                 <Route path="repayments" element={<OpsRepayments />} />
                 <Route path="accruals" element={<InterestAccrual />} />
+                <Route path="ledger" element={<LedgerBrowser />} />
               </Routes>
             </ProtectedRoute>
           }
@@ -220,6 +226,7 @@ const App = () => {
                 <Route path="users" element={<Users />} />
                 <Route path="reports" element={<Reports />} />
                 <Route path="audit-logs" element={<AuditLogs />} />
+                <Route path="ledger" element={<LedgerBrowser />} />
               </Routes>
             </ProtectedRoute>
           }

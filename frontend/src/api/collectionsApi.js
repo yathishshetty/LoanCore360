@@ -38,4 +38,11 @@ export const collectionsApi = {
   // and returns the loan to current (DPD=0, bucket=0-30, status=RESOLVED).
   resolve: (loanAccountId) =>
     axiosClient.patch(`${BASE}/resolve/${loanAccountId}`),
+
+  // POST /api/collections/notify/{loanId} - send a free-form message from the
+  // Collections officer to the customer. Body: { message }. The customer
+  // sees it on their Notifications page; the backend also writes a
+  // CollectionAction of type EMAIL for the audit trail.
+  notify: (loanAccountId, message) =>
+    axiosClient.post(`${BASE}/notify/${loanAccountId}`, { message }),
 };

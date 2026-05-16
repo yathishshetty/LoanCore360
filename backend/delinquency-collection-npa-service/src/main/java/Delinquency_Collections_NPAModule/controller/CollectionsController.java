@@ -2,8 +2,10 @@ package Delinquency_Collections_NPAModule.controller;
 
 import Delinquency_Collections_NPAModule.dto.CollectionActionRequest;
 import Delinquency_Collections_NPAModule.dto.DelinquencyResponseDTO;
+import Delinquency_Collections_NPAModule.dto.NotifyCustomerRequest;
 import Delinquency_Collections_NPAModule.entity.CollectionAction;
 import Delinquency_Collections_NPAModule.service.CollectionsService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -48,5 +50,16 @@ public class CollectionsController {
     @GetMapping("/overdue")
     public ResponseEntity<List<DelinquencyResponseDTO>> getAllOverdue() {
         return ResponseEntity.ok(collectionsService.getAllOverdue());
+    }
+
+    // ── Send a free-form message from the Collections officer to the
+    //    overdue customer. The customer sees it on their Notifications page;
+    //    a parallel CollectionAction (type EMAIL) is recorded for audit.
+    @PostMapping("/notify/{loanId}")
+    public ResponseEntity<DelinquencyResponseDTO> notifyCustomer(
+            @PathVariable Long loanId,
+            @Valid @RequestBody NotifyCustomerRequest request) {
+        return ResponseEntity.ok(
+                collectionsService.notifyCustomer(loanId, request));
     }
 }

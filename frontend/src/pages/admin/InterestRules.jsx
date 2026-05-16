@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { TrendingUp } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { TrendingUp, Trash2 } from 'lucide-react';
 import { productApi } from '../../api/productApi';
 import Loader from '../../components/common/Loader';
 import EmptyState from '../../components/common/EmptyState';
@@ -8,37 +9,63 @@ import { formatDate } from '../../utils/helpers';
 import { toast } from 'react-toastify';
 
 const InterestRules = () => {
+  // The Admin Products page links here as /admin/interest-rules?productId=N.
+  // Reading that query param on mount means the rules show immediately;
+  // previously the user had to re-pick the product from the dropdown, which
+  // looked broken.
+  const [searchParams] = useSearchParams();
+  const initialProductId = searchParams.get('productId') || '';
+
   const [products, setProducts] = useState([]);
-  const [selectedProduct, setSelectedProduct] = useState('');
+  const [selectedProduct, setSelectedProduct] = useState(initialProductId);
   const [rules, setRules] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [formData, setFormData] = useState({
     rate: '',
     effectiveFrom: new Date().toISOString().split('T')[0],
     effectiveTo: '',
   });
 
+  // Load product list once on mount. If the URL handed us a productId, also
+  // kick off the rules fetch so the table is populated by the time the user
+  // sees the page.
   useEffect(() => {
     const fetch = async () => {
       try {
         const data = await productApi.getAll();
         setProducts(Array.isArray(data) ? data : (data?.content || []));
+        if (initialProductId) {
+          await loadRulesFor(initialProductId);
+        }
       } catch {
-        // handled
+        // handled by axios interceptor
       } finally {
         setLoading(false);
       }
     };
     fetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const loadRules = async (productId) => {
-    setSelectedProduct(productId);
+  // Pure fetcher - no state setter for selectedProduct, so it can be reused
+  // by the initial-mount call (which already has the id) and the dropdown
+  // onChange path.
+  const loadRulesFor = async (productId) => {
     try {
       const data = await productApi.getInterestRules(productId);
       setRules(Array.isArray(data) ? data : (data?.content || []));
     } catch {
+      setRules([]);
+    }
+  };
+
+  const handleProductChange = async (productId) => {
+    setSelectedProduct(productId);
+    if (productId) {
+      await loadRulesFor(productId);
+    } else {
       setRules([]);
     }
   };
@@ -61,7 +88,19 @@ const InterestRules = () => {
         effectiveFrom: new Date().toISOString().split('T')[0],
         effectiveTo: '',
       });
-      loadRules(selectedProduct);
+      loadRulesFor(selectedProduct);
+    } catch {
+      // handled
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      await productApi.deleteInterestRule(selectedProduct, deleteTarget.ruleId);
+      toast.success(`Rule #${deleteTarget.ruleId} deleted`);
+      setDeleteTarget(null);
+      loadRulesFor(selectedProduct);
     } catch {
       // handled
     }
@@ -81,7 +120,7 @@ const InterestRules = () => {
           <select
             className="form-control"
             value={selectedProduct}
-            onChange={(e) => loadRules(e.target.value)}
+            onChange={(e) => handleProductChange(e.target.value)}
           >
             <option value="">Select a product</option>
             {products.map((p) => (
@@ -112,6 +151,7 @@ const InterestRules = () => {
                     <th>Rate (%)</th>
                     <th>Effective From</th>
                     <th>Effective To</th>
+                    <th style={{ width: 90 }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -121,6 +161,17 @@ const InterestRules = () => {
                       <td><strong>{r.rate}%</strong></td>
                       <td>{formatDate(r.effectiveFrom)}</td>
                       <td>{r.effectiveTo ? formatDate(r.effectiveTo) : 'Ongoing'}</td>
+                      <td>
+                        <button
+                          className="btn btn-danger btn-sm"
+                          title="Delete rule"
+                          onClick={() => setDeleteTarget(r)}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                        >
+                          <Trash2 size={14} strokeWidth={1.8} />
+                          Delete
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -174,6 +225,42 @@ const InterestRules = () => {
           </div>
           <button type="submit" className="btn btn-primary">Add Rule</button>
         </form>
+      </Modal>
+
+      {/* Delete confirmation - small modal so admins can't nuke a rule with a
+          single accidental click on the trash icon. */}
+      <Modal
+        isOpen={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        title="Delete interest rule?"
+      >
+        {deleteTarget && (
+          <div>
+            <p style={{ marginBottom: 16 }}>
+              Permanently delete rule <strong>#{deleteTarget.ruleId}</strong>
+              {' '}({deleteTarget.rate}% effective {formatDate(deleteTarget.effectiveFrom)})?
+              {' '}This cannot be undone, and any new loan account created for
+              this product after deletion will fail until a fresh rule is
+              configured.
+            </p>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+              <button
+                className="btn btn-outline"
+                onClick={() => setDeleteTarget(null)}
+              >
+                Cancel
+              </button>
+              <button
+                className="btn btn-danger"
+                onClick={handleDelete}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <Trash2 size={16} strokeWidth={1.8} />
+                Delete
+              </button>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

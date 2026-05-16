@@ -33,11 +33,18 @@ export const productApi = {
     axiosClient.get(`${BASE}/${productId}/interest-rules/current`, { silent: true }),
   addInterestRule: (productId, data) =>
     axiosClient.post(`${BASE}/${productId}/interest-rules`, data),
+  // Admin-only on the backend (see product-service SecurityConfig).
+  // The schema allows only one active rule per product at a time, so admins
+  // need a delete path - otherwise a typo'd rate is stuck forever.
+  deleteInterestRule: (productId, ruleId) =>
+    axiosClient.delete(`${BASE}/${productId}/interest-rules/${ruleId}`),
 
   getChargeRules: (productId) =>
     axiosClient.get(`${BASE}/${productId}/charge-rules`),
   addChargeRule: (productId, data) =>
     axiosClient.post(`${BASE}/${productId}/charge-rules`, data),
+  deleteChargeRule: (productId, chargeId) =>
+    axiosClient.delete(`${BASE}/${productId}/charge-rules/${chargeId}`),
 };
 
 // Alias for components that import { interestRuleApi } directly.

@@ -13,6 +13,13 @@ export const repaymentApi = {
   generateSchedule: (loanAccountId) =>
     axiosClient.post(`${BASE}/schedules/generate`, { loanAccountId }),
 
+  // Sweeps every DUE installment whose dueDate is before today and flips
+  // it to OVERDUE. Operations runs this end-of-day so the Collections
+  // dashboard reflects reality before the team starts work the next morning.
+  // Backend: POST /api/v1/schedules/mark-overdue (OPERATIONS, ADMIN).
+  markOverdue: () =>
+    axiosClient.post(`${BASE}/schedules/mark-overdue`),
+
   // Repayments
   getRepayments: (loanAccountId) =>
     axiosClient.get(`${BASE}/repayments/loan/${loanAccountId}`),
@@ -32,4 +39,5 @@ export const repaymentApi = {
 export const scheduleApi = {
   getByLoan: (loanAccountId) => repaymentApi.getSchedule(loanAccountId),
   generate: (loanAccountId) => repaymentApi.generateSchedule(loanAccountId),
+  markOverdue: () => repaymentApi.markOverdue(),
 };

@@ -203,4 +203,13 @@ public class LoanApplicationController {
         return ResponseEntity.ok(
                 applicationService.getCustomerUserIdByApplication(id));
     }
+
+    // Returns the bank-internal customerId (not auth userId). Internal
+    // endpoint - used by delinquency service to walk from a single loan
+    // to all of that customer's loans for cross-loan NPA propagation.
+    @GetMapping("/internal/{id}/customer-id")
+    public ResponseEntity<Long> getCustomerId(@PathVariable Long id) {
+        return ResponseEntity.ok(
+                applicationService.getCustomerIdByApplication(id));
+    }
 }

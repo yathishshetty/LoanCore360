@@ -36,4 +36,10 @@ public interface LoanApplicationService {
     LoanApplicationResponse getApplicationByIdInternal(Long id);
     LoanApplicationResponse updateApplicationStatusInternal(Long id, InternalStatusUpdateRequest request);
     Long getCustomerUserIdByApplication(Long applicationId);
+
+    // Returns the bank-internal customerId (not the auth userId) for a given
+    // application. Used by delinquency-collection-npa-service for cross-loan
+    // NPA propagation: loanAccountId → applicationId → customerId → fetch all
+    // loans of that customer.
+    Long getCustomerIdByApplication(Long applicationId);
 }

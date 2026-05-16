@@ -9,6 +9,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
+import java.util.List;
+
 @FeignClient(
         name = "loanaccountanddisbursement",
         configuration = FeignClientConfig.class
@@ -19,10 +21,16 @@ public interface LoanAccountClient {
     void updateLoanStatus(@PathVariable Long id,
                           @RequestBody LoanAccountStatusRequest request);
 
-    // Read-only lookup used to enrich delinquency responses with customerName.
-    // Targets the existing /loanaccount/internal/{id} endpoint which is
-    // authenticated() in loan-account-and-disburse-service's SecurityConfig -
-    // no extra role grant needed.
+    // Read-only lookup used to enrich delinquency responses with customerName
+    // and to walk to the application that owns this loan (for notifications
+    // and for cross-loan NPA propagation).
     @GetMapping("/loanaccount/internal/{id}")
     LoanAccountInfo getLoanAccountInternal(@PathVariable Long id);
+
+    // Cross-loan NPA propagation: when one of a customer's loans goes NPA,
+    // we fetch every other loan they hold and flip those too. The endpoint
+    // is authenticated() in loan-account-and-disburse-service - no extra
+    // role grant needed since this Feign call propagates the inbound JWT.
+    @GetMapping("/loanaccount/internal/by-customer/{customerId}")
+    List<LoanAccountInfo> getLoansByCustomerInternal(@PathVariable Long customerId);
 }

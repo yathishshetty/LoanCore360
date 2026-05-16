@@ -88,11 +88,30 @@ const Reports = () => {
   const [loading, setLoading] = useState(false);
   const [history, setHistory] = useState([]);
   const [viewingSavedId, setViewingSavedId] = useState(null);
+  // Filter the SAVED reports list (not the report being generated). Both
+  // empty = list everything; otherwise we hit the type-specific or
+  // scope-specific endpoint. If both filters are set we ask by type and
+  // then narrow client-side by scope, since the backend only exposes one
+  // filter at a time.
+  const [filterType, setFilterType] = useState('');
+  const [filterScope, setFilterScope] = useState('');
 
   const loadHistory = async () => {
     try {
-      const list = await reportsApi.list({ size: 50 });
-      const arr = Array.isArray(list) ? list : list?.content || [];
+      let raw;
+      if (filterType && !filterScope) {
+        raw = await reportsApi.getByType(filterType);
+      } else if (filterScope && !filterType) {
+        raw = await reportsApi.getByScope(filterScope);
+      } else if (filterType && filterScope) {
+        raw = await reportsApi.getByType(filterType);
+      } else {
+        raw = await reportsApi.list({ size: 50 });
+      }
+      let arr = Array.isArray(raw) ? raw : raw?.content || [];
+      if (filterType && filterScope) {
+        arr = arr.filter((r) => r.scope === filterScope);
+      }
       setHistory(arr);
     } catch {
       setHistory([]);
@@ -101,7 +120,8 @@ const Reports = () => {
 
   useEffect(() => {
     loadHistory();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterType, filterScope]);
 
   const generate = async () => {
     setLoading(true);
@@ -394,9 +414,60 @@ const Reports = () => {
       )}
 
       <div className="card">
-        <h3 className="card-title">Saved Reports</h3>
+        <div className="flex-between mb-4">
+          <h3 className="card-title">Saved Reports</h3>
+        </div>
+        <div className="form-row" style={{ marginBottom: 12 }}>
+          <div className="form-group" style={{ maxWidth: 220 }}>
+            <label className="form-label">Filter by Type</label>
+            <select
+              className="form-control"
+              value={filterType}
+              onChange={(e) => setFilterType(e.target.value)}
+            >
+              <option value="">All types</option>
+              {REPORT_TYPES.map((r) => (
+                <option key={r.value} value={r.value}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="form-group" style={{ maxWidth: 220 }}>
+            <label className="form-label">Filter by Scope</label>
+            <select
+              className="form-control"
+              value={filterScope}
+              onChange={(e) => setFilterScope(e.target.value)}
+            >
+              <option value="">All scopes</option>
+              {SCOPES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </div>
+          {(filterType || filterScope) && (
+            <div className="form-group" style={{ alignSelf: 'end' }}>
+              <button
+                className="btn btn-outline btn-sm"
+                onClick={() => {
+                  setFilterType('');
+                  setFilterScope('');
+                }}
+              >
+                Clear filters
+              </button>
+            </div>
+          )}
+        </div>
         {history.length === 0 ? (
-          <p className="text-muted">No saved reports.</p>
+          <p className="text-muted">
+            {filterType || filterScope
+              ? 'No saved reports match the current filters.'
+              : 'No saved reports.'}
+          </p>
         ) : (
           <div className="table-container">
             <table className="table">

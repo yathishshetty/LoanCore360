@@ -735,4 +735,9 @@ public class LoanApplicationServiceImpl implements LoanApplicationService {
     public Long getCustomerUserIdByApplication(Long applicationId) {
         return findById(applicationId).getCustomer().getUserId();
     }
+
+    @Override
+    public Long getCustomerIdByApplication(Long applicationId) {
+        return findById(applicationId).getCustomer().getCustomerId();
+    }
 }

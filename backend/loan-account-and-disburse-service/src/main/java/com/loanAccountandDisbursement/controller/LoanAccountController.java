@@ -64,4 +64,13 @@ public class LoanAccountController {
     public LoanAccount getLoanAccountInternal(@PathVariable Long id) {
         return service.getLoanAccount(id);
     }
+
+    // Internal: list every loan account belonging to a customer. Used by
+    // delinquency-collection-npa-service to propagate NPA across all loans of
+    // a single customer when one of them defaults. authenticated() only - no
+    // role check - same pattern as the rest of /internal/**.
+    @GetMapping("/internal/by-customer/{customerId}")
+    public List<LoanAccount> getLoansByCustomerInternal(@PathVariable Long customerId) {
+        return service.getLoansByCustomer(customerId);
+    }
 }
