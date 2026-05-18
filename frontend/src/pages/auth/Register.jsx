@@ -1,10 +1,15 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { authApi } from '../../api/authApi';
-import { ROLES, ROLE_LABELS } from '../../utils/constants';
 import { toast } from 'react-toastify';
 import './Auth.css';
 
+// Public self-registration is intentionally Customer-only. Staff users
+// (Branch Officer / Credit Approver / Operations Officer / Collections
+// Officer / Bank Admin) are provisioned by an existing admin through
+// the Admin → Users & Roles page. The backend enforces this: even if
+// a malicious client tries to POST role=ADMIN here, the backend ignores
+// it and creates a CUSTOMER record.
 const Register = () => {
   const navigate = useNavigate();
   const [formData, setFormData] = useState({
@@ -13,7 +18,6 @@ const Register = () => {
     phone: '',
     password: '',
     confirmPassword: '',
-    role: 'CUSTOMER',
   });
   const [loading, setLoading] = useState(false);
 
@@ -29,8 +33,10 @@ const Register = () => {
     }
     setLoading(true);
     try {
-      const { confirmPassword, ...payload } = formData;
-      await authApi.register(payload);
+      const { confirmPassword, ...rest } = formData;
+      // Backend will force CUSTOMER regardless, but we send it explicitly
+      // so anyone reading the network tab sees an honest payload.
+      await authApi.register({ ...rest, role: 'CUSTOMER' });
       toast.success('Registration successful! Please login.');
       navigate('/login');
     } catch {
@@ -53,7 +59,7 @@ const Register = () => {
       <div className="auth-right">
         <div className="auth-form-wrapper">
           <h2>Create Account</h2>
-          <p className="text-muted mb-4">Sign up to get started</p>
+          <p className="text-muted mb-4">Sign up to get started as a Customer</p>
           <form onSubmit={handleSubmit}>
             <div className="form-group">
               <label className="form-label">Username</label>
@@ -92,25 +98,6 @@ const Register = () => {
                 />
               </div>
             </div>
-            <div className="form-group">
-              <label className="form-label">Register As (Role) *</label>
-              <select
-                name="role"
-                className="form-control"
-                value={formData.role}
-                onChange={handleChange}
-                required
-              >
-                {Object.values(ROLES).map((r) => (
-                  <option key={r} value={r}>
-                    {ROLE_LABELS[r]}
-                  </option>
-                ))}
-              </select>
-              <small className="text-muted" style={{ fontSize: 12, marginTop: 4, display: 'block' }}>
-                Select your role. You'll be redirected to the matching dashboard after login.
-              </small>
-            </div>
             <div className="form-row">
               <div className="form-group">
                 <label className="form-label">Password</label>
@@ -138,6 +125,10 @@ const Register = () => {
                 />
               </div>
             </div>
+            <p className="text-muted" style={{ fontSize: 12, marginTop: 0, marginBottom: 12 }}>
+              Bank staff: ask your administrator to provision your account — staff
+              roles cannot be self-registered.
+            </p>
             <button
               type="submit"
               className="btn btn-primary"

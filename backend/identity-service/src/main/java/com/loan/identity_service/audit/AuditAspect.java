@@ -48,6 +48,13 @@ public class AuditAspect {
         // get recorded.
         if ("GET".equalsIgnoreCase(method)) return;
 
+        // Audit policy: only the 5 staff roles are tracked here. CUSTOMER
+        // activity stays out of audit_log — the loan / repayment tables
+        // already record everything a customer can do, and we don't want
+        // millions of CUSTOMER rows drowning out staff actions.
+        String role = (String) request.getAttribute("role");
+        if ("CUSTOMER".equalsIgnoreCase(role)) return;
+
         String action = joinPoint.getSignature().getName().toUpperCase();
 
         auditLogService.logAction(userId, action, resource, request);

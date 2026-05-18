@@ -5,5 +5,6 @@ public enum NotificationCategory {
     DISBURSEMENT,
     EMI,
     DELINQUENCY,
-    APPLICATION_STATUS
+    APPLICATION_STATUS,
+    ACCOUNT_SECURITY
 }

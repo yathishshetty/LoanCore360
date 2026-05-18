@@ -1,16 +1,9 @@
 import React from 'react';
+import { Navigate } from 'react-router-dom';
 
-const ChangePassword = () => (
-  <div>
-    <div className="page-header">
-      <h1 className="page-title">Change Password</h1>
-    </div>
-    <div className="card" style={{ maxWidth: 600 }}>
-      <p className="text-muted">
-        Password change is not available in this release. Please contact your administrator.
-      </p>
-    </div>
-  </div>
-);
+// The dedicated /change-password page was folded into /profile so
+// every user finds the form in one canonical place. This redirect
+// keeps any existing links / bookmarks working.
+const ChangePassword = () => <Navigate to="/profile" replace />;
 
 export default ChangePassword;

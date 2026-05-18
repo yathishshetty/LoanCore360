@@ -1,34 +1,57 @@
 import axiosClient from './axiosClient';
 import { SERVICE } from '../utils/constants';
 
-// Backend: identity-service. Gateway uses discovery locator → URLs are
-// prefixed with the lowercased service id (SERVICE.IDENTITY = /identity-service).
-// Supported on backend: /auth/login, /auth/register
-// NOT implemented on backend: /auth/logout, /auth/me, /auth/change-password
-//   → these are stubbed client-side; remove the JWT from localStorage on logout.
+// Backend: identity-service. Gateway routes /identity-service/** to the
+// identity-service Eureka instance.
 //
-// Note on role assignment:
-//   The backend currently accepts any role on /auth/register, so the UI restricts
-//   self-registration to CUSTOMER as a UX convention only. Staff users (BRANCH_OFFICER,
-//   APPROVER, OPERATIONS, COLLECTIONS, ADMIN) are seeded directly in MySQL - see the
-//   identity_db.users INSERT we ran. There is intentionally no adminRegister() here
-//   because the corresponding backend endpoint does not exist.
+// Endpoints backed by real implementation:
+//   POST /auth/register                       – public self-registration (role forced to CUSTOMER backend-side)
+//   POST /auth/login                          – returns JWT
+//   POST /auth/logout                         – writes audit row
+//   POST /auth/change-password                – authenticated self-service password change
+//   POST /auth/admin/users                    – ADMIN provisions a staff user with any role
+//   GET  /auth/admin/users                    – ADMIN lists all users
+//   POST /auth/admin/users/{userId}/password  – ADMIN sudo password reset (notifies the affected user)
+//
+// Self-registration intentionally cannot create staff roles. Staff are
+// provisioned only by an existing admin — the bank's first admin is
+// seeded at deploy time (see identity_db.users seed insert).
 export const authApi = {
+  // ─── Public ────────────────────────────────────────────────────────────
   login: (credentials) => axiosClient.post(`${SERVICE.IDENTITY}/auth/login`, credentials),
 
-  // Public self-registration. UI sends role=CUSTOMER; backend trusts it.
+  // Self-registration. Backend forces role=CUSTOMER regardless of payload.
   register: (data) => axiosClient.post(`${SERVICE.IDENTITY}/auth/register`, data),
 
-  // POST /auth/logout - backend reads the bearer token, extracts userId+role,
-  // and writes a LOGOUT row to identity_db.audit_log. Marked silent so a
-  // failed network call doesn't pop a toast right as we're navigating to /login.
+  // Silent so a failed network call doesn't pop a toast right as we're
+  // navigating to /login.
   logout: () =>
     axiosClient.post(`${SERVICE.IDENTITY}/auth/logout`, null, { silent: true }),
 
-  // TODO[backend]: no /auth/me endpoint. Decode the JWT client-side instead, or add it server-side.
-  getProfile: () => Promise.resolve({ data: null }),
+  // ─── Authenticated self-service ────────────────────────────────────────
+  // Caller must supply current password. Backend reads userId from the JWT.
+  changePassword: ({ oldPassword, newPassword }) =>
+    axiosClient.post(`${SERVICE.IDENTITY}/auth/change-password`, {
+      oldPassword,
+      newPassword,
+    }),
 
-  // TODO[backend]: no /auth/change-password endpoint.
-  changePassword: () =>
-    Promise.reject(new Error('Change password is not implemented on the backend yet.')),
+  // ─── Admin sudo ────────────────────────────────────────────────────────
+  // Backend enforces ROLE_ADMIN via @PreAuthorize.
+  adminListUsers: () =>
+    axiosClient.get(`${SERVICE.IDENTITY}/auth/admin/users`),
+
+  adminCreateUser: (data) =>
+    axiosClient.post(`${SERVICE.IDENTITY}/auth/admin/users`, data),
+
+  // Admin sudo password reset. No old-password check.
+  // Fires a notification to the affected user (unless adminId === userId).
+  adminResetPassword: (userId, newPassword) =>
+    axiosClient.post(
+      `${SERVICE.IDENTITY}/auth/admin/users/${userId}/password`,
+      { newPassword }
+    ),
+
+  // No /auth/me endpoint server-side; AuthContext decodes the JWT instead.
+  getProfile: () => Promise.resolve({ data: null }),
 };

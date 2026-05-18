@@ -78,6 +78,7 @@ public class GatewayHeaderFilter extends OncePerRequestFilter {
 
                 } catch (Exception e) {
                     // Invalid token - let security handle it
+                    logger.warn("JWT parse failed on internal Feign call: " + e.getMessage());
                 }
             }
         }

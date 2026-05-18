@@ -119,7 +119,24 @@ const Disbursements = () => {
                 {loans.map((l) => {
                   const sanctioned = Number(l.sanctionedAmount || 0);
                   const disbursed = disbursedByLoan[l.loanAccountId] || 0;
+                  // outstandingAmount is a @Transient field populated by
+                  // loan-account-and-disburse-service from loan-servicing-service
+                  // (sum of DUE + OVERDUE installments). When > 0 we know the
+                  // customer hasn't fully repaid the prior tranche.
+                  const outstanding = Number(l.outstandingAmount || 0);
                   const fullyDisbursed = disbursed >= sanctioned && sanctioned > 0;
+                  // Sequential-tranche rule: once money has gone out, no more
+                  // disbursement is allowed until every EMI of the prior tranche
+                  // is PAID. Backend enforces the same gate — this is just so the
+                  // operations officer sees the button disabled instead of clicking
+                  // and getting a 400.
+                  const repaymentPending = disbursed > 0 && outstanding > 0;
+                  const disableDisburse = fullyDisbursed || repaymentPending;
+                  const disburseTitle = fullyDisbursed
+                    ? 'Already fully disbursed'
+                    : repaymentPending
+                    ? `Previous tranche still being repaid (${formatCurrency(outstanding)} outstanding). Customer must complete EMIs before next disbursement.`
+                    : 'Disburse this loan';
                   return (
                     <tr key={l.loanAccountId}>
                       <td><strong>{l.loanNumber}</strong></td>
@@ -131,12 +148,8 @@ const Disbursements = () => {
                         <button
                           className="btn btn-primary btn-sm"
                           onClick={() => openDisburse(l)}
-                          disabled={fullyDisbursed}
-                          title={
-                            fullyDisbursed
-                              ? 'Already fully disbursed'
-                              : 'Disburse this loan'
-                          }
+                          disabled={disableDisburse}
+                          title={disburseTitle}
                         >
                           Disburse
                         </button>{' '}

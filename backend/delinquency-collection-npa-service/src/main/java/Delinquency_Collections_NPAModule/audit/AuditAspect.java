@@ -56,6 +56,9 @@ public class AuditAspect {
             String action   = joinPoint.getSignature().getName().toUpperCase();
             String ip       = request.getRemoteAddr();
             String role     = (String) request.getAttribute("role");
+            // Audit policy: only the 5 staff roles. CUSTOMER activity is
+            // intentionally NOT recorded — see AuditLogService docstring.
+            if ("CUSTOMER".equalsIgnoreCase(role)) return;
 
             auditLogClient.logAction(new AuditLogRequest(
                     userId,

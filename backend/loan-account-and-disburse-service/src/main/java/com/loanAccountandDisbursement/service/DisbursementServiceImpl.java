@@ -110,6 +110,48 @@ public class DisbursementServiceImpl implements DisbursementService {
                             + ", Sanctioned: " + loan.getSanctionedAmount());
         }
 
+        // ── Sequential-tranche gate ─────────────────────────────────────
+        // If there's been any prior POSTED disbursement, the customer must
+        // have fully repaid every EMI for that tranche before another can be
+        // posted. We verify this by asking loan-servicing-service for the
+        // current schedule and confirming every installment is PAID. This
+        // matches how staged-tranche loans actually work in retail banking:
+        // a builder draws Tranche 1 on slab completion, repays the slab's
+        // EMI cycle, then Tranche 2 is released on the next slab. Two open
+        // unpaid tranches at once would compound risk and break the EMI math
+        // (the schedule is regenerated against cumulative disbursed principal
+        // each time, so a half-paid prior tranche would silently reset).
+        if (totalAlreadyDisbursed.signum() > 0) {
+            boolean priorTranchePaidOff;
+            try {
+                java.util.List<com.loanAccountandDisbursement.dto.ScheduleItem> schedule =
+                        loanServicingClient.getSchedule(loan.getLoanAccountId());
+                if (schedule == null || schedule.isEmpty()) {
+                    // No schedule rows for a loan that has already been disbursed
+                    // is anomalous — be conservative and treat as not-paid-off.
+                    priorTranchePaidOff = false;
+                } else {
+                    priorTranchePaidOff = schedule.stream()
+                            .allMatch(s -> "PAID".equalsIgnoreCase(s.getStatus()));
+                }
+            } catch (Exception e) {
+                log.warn("Could not verify prior-tranche repayment for loanAccountId={} - {}",
+                        loan.getLoanAccountId(), e.getMessage());
+                // Fail-safe: don't allow a new disbursement if we can't verify.
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                        "Could not verify whether the previous disbursement has "
+                                + "been fully repaid. Please retry once "
+                                + "loan-servicing-service is reachable.");
+            }
+            if (!priorTranchePaidOff) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Previous disbursement is still being repaid. The customer "
+                                + "must complete all EMIs for the prior tranche "
+                                + "before another disbursement can be posted on "
+                                + "loan " + loan.getLoanNumber() + ".");
+            }
+        }
+
         Disbursement dis = new Disbursement();
         dis.setLoanAccount(loan);
         dis.setAmount(dto.getAmount());

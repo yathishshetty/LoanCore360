@@ -34,7 +34,15 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/auth/**").permitAll()
+                        // ── Public endpoints (no JWT required) ────────────────
+                        .requestMatchers("/auth/login", "/auth/register", "/auth/logout").permitAll()
+                        // ── Admin sudo endpoints — role check enforced by
+                        //    @PreAuthorize on each controller method too, but
+                        //    we double-gate at the URL layer.
+                        .requestMatchers("/auth/admin/**").hasRole("ADMIN")
+                        // ── Self-service password change requires a valid JWT
+                        .requestMatchers("/auth/change-password").authenticated()
+                        // ── Everything else requires authentication
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
